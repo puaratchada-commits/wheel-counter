@@ -785,7 +785,7 @@
         const disconnectBtn = document.getElementById('disconnectBtn');
         let receiveBuffer = "";
         let globalBluetoothDevice = null;
-        let connectedDeviceKey = null; // 接続中のBluetoothデバイス識別キーを保持
+        let connectedDeviceKey = null;
 
         function onDisconnected(event) {
             const device = event.target;
@@ -816,7 +816,7 @@
                 disconnectBtn.style.display = 'inline-block';
 
                 let detectedName = (device.name && device.name.trim() !== "") ? device.name.trim() : "Unknown_Device";
-                connectedDeviceKey = detectedName; // 接続中のデバイスキーを記録
+                connectedDeviceKey = detectedName;
 
                 let list = getDeviceList();
                 let map = getDeviceNamesMap();
@@ -872,7 +872,6 @@
             receiveBuffer += text;
             let lines = receiveBuffer.split('\n');
             receiveBuffer = lines.pop(); 
-            // 接続中のデバイス名（connectedDeviceKey）を保存先として明示的に指定
             const targetKey = connectedDeviceKey || (globalBluetoothDevice && globalBluetoothDevice.name ? globalBluetoothDevice.name.trim() : null);
             for (let line of lines) {
                 line = line.trim();
@@ -1189,6 +1188,12 @@
             dateFilter.value = normDate;
             renderDataAroundDate(normDate, getDisplayLimit());
         }
+        // カレンダーで日付が選択された瞬間に反映
+        dateFilter.addEventListener('change', () => {
+            if (dateFilter.value) {
+                showDateDataAndAround(dateFilter.value);
+            }
+        });
         document.getElementById('filterBtn').addEventListener('click', () => {
             if (!dateFilter.value) { alert("日付を選択してください。"); return; }
             showDateDataAndAround(dateFilter.value);
