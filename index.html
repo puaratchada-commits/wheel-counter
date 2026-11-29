@@ -784,7 +784,8 @@
         const connectBtn = document.getElementById('connectBtn');
         const disconnectBtn = document.getElementById('disconnectBtn');
         let receiveBuffer = "";
-        let globalBluetoothDevice = null; 
+        let globalBluetoothDevice = null;
+        let connectedDeviceKey = null; // 接続中のBluetoothデバイス識別キーを保持
 
         function onDisconnected(event) {
             const device = event.target;
@@ -792,6 +793,7 @@
             connectBtn.textContent = 'Bluetooth 接続';
             disconnectBtn.style.display = 'none';
             globalBluetoothDevice = null;
+            connectedDeviceKey = null;
         }
 
         connectBtn.addEventListener('click', async () => {
@@ -814,6 +816,8 @@
                 disconnectBtn.style.display = 'inline-block';
 
                 let detectedName = (device.name && device.name.trim() !== "") ? device.name.trim() : "Unknown_Device";
+                connectedDeviceKey = detectedName; // 接続中のデバイスキーを記録
+
                 let list = getDeviceList();
                 let map = getDeviceNamesMap();
 
@@ -859,6 +863,7 @@
                 connectBtn.textContent = 'Bluetooth 接続';
                 disconnectBtn.style.display = 'none';
                 globalBluetoothDevice = null;
+                connectedDeviceKey = null;
             }
         });
 
@@ -867,9 +872,11 @@
             receiveBuffer += text;
             let lines = receiveBuffer.split('\n');
             receiveBuffer = lines.pop(); 
+            // 接続中のデバイス名（connectedDeviceKey）を保存先として明示的に指定
+            const targetKey = connectedDeviceKey || (globalBluetoothDevice && globalBluetoothDevice.name ? globalBluetoothDevice.name.trim() : null);
             for (let line of lines) {
                 line = line.trim();
-                if (line.length > 0) processCSV(line, null, false);
+                if (line.length > 0) processCSV(line, targetKey, false);
             }
         }
 
