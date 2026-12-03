@@ -92,6 +92,81 @@
             margin-top: 6px;
         }
 
+        /* ハッシュタグ検索ボックス */
+        .tag-search-box {
+            margin-top: 12px;
+            padding: 10px 12px;
+            background: #ede7f6;
+            border: 1px solid #b39ddb;
+            border-radius: 6px;
+            text-align: left;
+        }
+        .tag-search-row {
+            display: flex;
+            gap: 6px;
+            margin-top: 6px;
+            align-items: center;
+        }
+        .tag-search-input {
+            flex: 1;
+            padding: 7px 10px;
+            font-size: 14px;
+            margin: 0;
+            border: 1px solid #9575cd;
+            border-radius: 4px;
+            background: #fff;
+        }
+        .tag-cloud {
+            margin-top: 8px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+        .tag-chip {
+            padding: 4px 9px;
+            font-size: 12.5px;
+            margin: 0;
+            background: #fff;
+            color: #5e35b1;
+            border: 1px solid #9575cd;
+            border-radius: 14px;
+            font-weight: bold;
+        }
+        .tag-chip:hover, .tag-chip.active {
+            background: #5e35b1;
+            color: #fff;
+        }
+        .tag-results-list {
+            margin-top: 8px;
+            max-height: 220px;
+            overflow-y: auto;
+            border-top: 1px dashed #b39ddb;
+            padding-top: 6px;
+            display: none;
+        }
+        .tag-result-item {
+            background: #fff;
+            border: 1px solid #d1c4e9;
+            border-radius: 5px;
+            padding: 7px 10px;
+            margin-bottom: 6px;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        .tag-result-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 3px;
+        }
+        .tag-highlight {
+            background-color: #fff59d;
+            color: #4a148c;
+            font-weight: bold;
+            padding: 0 2px;
+            border-radius: 2px;
+        }
+
         .accumulated-box {
             width: 100%;
             max-width: 610px;
@@ -268,11 +343,25 @@
                 <b style="color: #6a1b9a;">📝 今日のメモ・日記（<span id="diaryTargetDateLabel">--</span>）</b>
                 <span id="diaryCharCount" style="font-size: 12px; color: #666;">0 / 120文字</span>
             </div>
-            <textarea id="diaryInput" class="diary-textarea" maxlength="120" placeholder="体調やエサの食べ具合、気になったことなどをメモ（120文字まで）"></textarea>
+            <textarea id="diaryInput" class="diary-textarea" maxlength="120" placeholder="例：#軟便 少し元気がない。エサは完食（#○○ と書くと下でタグ検索できます）"></textarea>
             <div class="diary-footer">
                 <span id="diarySavedStatus" style="font-size: 12px; color: #2e7d32; font-weight: bold;"></span>
                 <button id="saveDiaryBtn" style="padding: 6px 14px; font-size: 13.5px; background-color: #8e24aa; color: white; border: none; font-weight: bold;">日記を保存</button>
             </div>
+        </div>
+
+        <!-- ハッシュタグ・メモ検索エリア -->
+        <div class="tag-search-box">
+            <b style="color: #4527a0; font-size: 14px;">🔍 メモのハッシュタグ・キーワード検索</b>
+            <div class="tag-search-row">
+                <input type="text" id="tagSearchInput" class="tag-search-input" placeholder="例: #軟便 または キーワード">
+                <button id="execTagSearchBtn" style="padding: 7px 12px; font-size: 13.5px; margin: 0; background-color: #5e35b1; color: white; border: none; font-weight: bold;">検索</button>
+                <button id="clearTagSearchBtn" style="padding: 7px 10px; font-size: 13px; margin: 0; background-color: #fff; color: #555;">閉じる</button>
+            </div>
+            <!-- 自動抽出されたハッシュタグ一覧 -->
+            <div id="tagCloudContainer" class="tag-cloud"></div>
+            <!-- 検索ヒット結果リスト -->
+            <div id="tagSearchResults" class="tag-results-list"></div>
         </div>
         
         <!-- 時刻別詳細（回転数＆運動時間）表示エリア -->
@@ -337,6 +426,17 @@
         function getDisplayLimit() {
             const val = parseInt(displayDaysSelect.value, 10);
             return isNaN(val) ? 50 : val;
+        }
+
+        // HTMLエスケープ用
+        function escapeHtml(str) {
+            if (!str) return "";
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
         }
 
         // CSV用テキストの安全化（カンマ・改行の置換）
@@ -521,6 +621,116 @@
 
         let isViewingSpecificDate = false;
         let currentSelectedDateStr = "";
+        let activeTagFilter = "";
+
+        // ハッシュタグ一覧の自動抽出とタグクラウド描画
+        function updateTagCloud(history) {
+            const container = document.getElementById('tagCloudContainer');
+            if (!container) return;
+
+            const tagCounts = {};
+            const tagRegex = /[#＃]([^\s#＃,、。!！?？()（）]+)/g;
+
+            (history || []).forEach(item => {
+                if (item.diary) {
+                    const matches = item.diary.match(tagRegex);
+                    if (matches) {
+                        const uniqueInDay = new Set(matches.map(t => '#' + t.slice(1)));
+                        uniqueInDay.forEach(tag => {
+                            tagCounts[tag] = (tagCounts[tag] || 0) + 1;
+                        });
+                    }
+                }
+            });
+
+            const sortedTags = Object.keys(tagCounts).sort((a, b) => tagCounts[b] - tagCounts[a]);
+            if (sortedTags.length === 0) {
+                container.innerHTML = '<span style="font-size: 12px; color: #777;">※日記に「#軟便」「#病院」のように # を付けて保存するとここにタグ一覧が表示されます</span>';
+                return;
+            }
+
+            let html = '';
+            sortedTags.forEach(tag => {
+                const isActive = (activeTagFilter === tag) ? ' active' : '';
+                html += `<button type="button" class="tag-chip${isActive}" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)} (${tagCounts[tag]})</button>`;
+            });
+            container.innerHTML = html;
+
+            container.querySelectorAll('.tag-chip').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const tag = btn.getAttribute('data-tag');
+                    document.getElementById('tagSearchInput').value = tag;
+                    executeDiaryTagSearch(tag);
+                });
+            });
+        }
+
+        // 日記・ハッシュタグ検索の実行
+        function executeDiaryTagSearch(rawQuery) {
+            const query = (rawQuery || "").trim();
+            const resultsEl = document.getElementById('tagSearchResults');
+            if (!query) {
+                activeTagFilter = "";
+                resultsEl.style.display = 'none';
+                resultsEl.innerHTML = '';
+                const hist = JSON.parse(localStorage.getItem(getStorageKey())) || [];
+                updateTagCloud(hist);
+                return;
+            }
+
+            // 全角＃を半角#に正規化して比較
+            const normQuery = query.replace(/^＃/, '#').toLowerCase();
+            activeTagFilter = query.startsWith('#') || query.startsWith('＃') ? ('#' + query.slice(1)) : "";
+
+            let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
+            history.sort((a, b) => new Date(b.time) - new Date(a.time)); // 新しい日付順に検索結果を表示
+            updateTagCloud(history);
+
+            const matched = history.filter(item => {
+                if (!item.diary) return false;
+                const normDiary = item.diary.replace(/＃/g, '#').toLowerCase();
+                return normDiary.includes(normQuery);
+            });
+
+            resultsEl.style.display = 'block';
+            if (matched.length === 0) {
+                resultsEl.innerHTML = `<div style="font-size: 13px; color: #666; padding: 4px;">「${escapeHtml(query)}」を含む日記は見つかりませんでした。</div>`;
+                return;
+            }
+
+            const escapedQueryRegex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/^#/, '[#＃]')})`, 'gi');
+
+            let html = `<div style="font-size: 12.5px; color: #4527a0; font-weight: bold; margin-bottom: 5px;">検索結果: ${matched.length} 件ヒット</div>`;
+            matched.forEach(item => {
+                const dateStr = normalizeDateStr(item.time);
+                const rpmStr = (item.rpm || 0).toLocaleString();
+                const weightStr = (item.weight !== undefined && item.weight !== null) ? `${item.weight}g` : '--';
+                const highlightedDiary = escapeHtml(item.diary).replace(escapedQueryRegex, '<span class="tag-highlight">$1</span>');
+
+                html += `<div class="tag-result-item">
+                    <div class="tag-result-header">
+                        <span><b style="color: #1976d2;">${dateStr}</b> <span style="color:#666; font-size:12px;">(回転: ${rpmStr}回 / 体重: ${weightStr})</span></span>
+                        <button type="button" class="jump-btn" style="margin:0; padding:3px 8px; font-size:12px;" onclick="showDateDataAndAround('${dateStr}')">この日を表示</button>
+                    </div>
+                    <div style="color: #222; word-break: break-all;">${highlightedDiary}</div>
+                </div>`;
+            });
+            resultsEl.innerHTML = html;
+        }
+
+        document.getElementById('execTagSearchBtn').addEventListener('click', () => {
+            executeDiaryTagSearch(document.getElementById('tagSearchInput').value);
+        });
+        document.getElementById('tagSearchInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                executeDiaryTagSearch(e.target.value);
+            }
+        });
+        document.getElementById('clearTagSearchBtn').addEventListener('click', () => {
+            document.getElementById('tagSearchInput').value = "";
+            executeDiaryTagSearch("");
+        });
 
         // カレンダーの選択可能範囲（min / max）を履歴データに合わせて更新
         function updateDateFilterBounds(history) {
@@ -531,7 +741,6 @@
             if (history && history.length > 0) {
                 const minDate = normalizeDateStr(history[0].time);
                 const latestHistoryDate = normalizeDateStr(history[history.length - 1].time);
-                // 今日とデータ最新日のうち未来の方をmaxに設定（テストデータ等にも対応）
                 const maxDate = latestHistoryDate > todayStr ? latestHistoryDate : todayStr;
                 dateFilter.min = minDate;
                 dateFilter.max = maxDate;
@@ -572,6 +781,7 @@
             let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
             history.sort((a, b) => new Date(a.time) - new Date(b.time));
             updateDateFilterBounds(history);
+            updateTagCloud(history);
 
             const recentData = history.slice(-limit);
 
@@ -610,6 +820,7 @@
             let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
             history.sort((a, b) => new Date(a.time) - new Date(b.time));
             updateDateFilterBounds(history);
+            updateTagCloud(history);
 
             let targetIndex = history.findIndex(item => normalizeDateStr(item.time) === normalizedTarget);
             let displayData = [];
@@ -620,7 +831,6 @@
                 if (end - start < limit && start > 0) { start = Math.max(0, end - limit); }
                 displayData = history.slice(start, end);
             } else {
-                // 該当日のデータがない場合でも、前後の日付周辺を表示できるよう最も近い位置を探す
                 let nearestIndex = history.findIndex(item => normalizeDateStr(item.time) > normalizedTarget);
                 if (nearestIndex === -1) nearestIndex = history.length;
                 let half = Math.floor(limit / 2);
@@ -772,7 +982,6 @@
                 wheelChart.data.datasets[3].data.push(item.weight !== undefined ? item.weight : null);
             });
 
-            // 選択日のハイライトスタイル適用
             wheelChart.data.datasets.forEach((ds, idx) => {
                 if (ds.type === 'bar') {
                     ds.backgroundColor = dataList.map(item => 
@@ -831,7 +1040,6 @@
             }
             document.getElementById('totalRpm').textContent = rpmText;
 
-            // 日記UIの更新
             updateDiaryUI(displayDateStr, record.diary || "");
 
             const currDateObj = parseDateString(displayDateStr);
@@ -884,7 +1092,6 @@
             const cleanDate = rawTargetDate || normalizeDateStr(dateStr);
             updateDiaryUI(cleanDate, "");
 
-            // 前後の記録日へのジャンプボタンを生成
             const jumpBox = document.getElementById('jumpNavBox');
             const jumpBtns = document.getElementById('jumpNavButtons');
             if (cleanDate && history && history.length > 0) {
@@ -930,6 +1137,9 @@
 
         document.getElementById('deviceSelect').addEventListener('change', (e) => {
             localStorage.setItem('activeSelectedDevice', e.target.value);
+            document.getElementById('tagSearchInput').value = "";
+            activeTagFilter = "";
+            document.getElementById('tagSearchResults').style.display = 'none';
             renderRecentData(getDisplayLimit());
         });
 
@@ -1287,6 +1497,9 @@
             localStorage.setItem(getStorageKey(), JSON.stringify(history));
             
             showDateDataAndAround(targetDateStr);
+            if (document.getElementById('tagSearchInput').value.trim()) {
+                executeDiaryTagSearch(document.getElementById('tagSearchInput').value);
+            }
             document.getElementById('diarySavedStatus').textContent = `✓ ${targetDateStr} の日記を保存しました`;
         });
 
@@ -1397,7 +1610,6 @@
                     ds.type = 'line'; ds.backgroundColor = 'transparent'; ds.borderColor = metricStyles[index].borderColor; ds.borderWidth = 2; ds.tension = 0.1; ds.order = 1;
                 }
             });
-            // 選択日ハイライトを再適用してグラフ更新
             if (isViewingSpecificDate && dateFilter.value) {
                 renderDataAroundDate(dateFilter.value, getDisplayLimit());
             } else {
@@ -1411,7 +1623,6 @@
             dateFilter.value = normDate;
             renderDataAroundDate(normDate, getDisplayLimit());
         }
-        // カレンダーで日付が選択された瞬間に反映
         dateFilter.addEventListener('change', () => {
             if (dateFilter.value) {
                 showDateDataAndAround(dateFilter.value);
