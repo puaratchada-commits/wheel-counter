@@ -17,15 +17,13 @@
         .chart-container-wrapper {
             position: relative;
             width: 100%;
-            height: 400px; /* PCでの基本の高さ */
+            height: 400px;
         }
-        /* スマホ画面の時はさらに高さを確保して見やすくする */
         @media screen and (max-width: 600px) {
             .chart-container-wrapper {
                 height: 350px;
             }
         }
-        /* グラフが縮まないようにキャンバスサイズを強制フィット */
         .chart-container-wrapper canvas {
             width: 100% !important;
             height: 100% !important;
@@ -37,6 +35,63 @@
         .import-box { background: #fff3e0; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #ffe0b2; text-align: center; }
         .date-controls { margin: 18px auto; max-width: 650px; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; }
         
+        /* データなし時の前後ジャンプ案内 */
+        .jump-nav-box {
+            margin-top: 8px;
+            padding: 8px 10px;
+            background: #fff3e0;
+            border: 1px dashed #ffb74d;
+            border-radius: 6px;
+            font-size: 13.5px;
+            display: none;
+        }
+        .jump-btn {
+            padding: 5px 10px;
+            font-size: 13px;
+            background: #fff;
+            border: 1px solid #fb8c00;
+            color: #e65100;
+            font-weight: bold;
+            margin: 3px 4px;
+            border-radius: 4px;
+        }
+        .jump-btn:hover { background: #ffe0b2; }
+
+        /* 日記・メモ入力ボックス */
+        .diary-box {
+            margin-top: 12px;
+            padding: 10px 12px;
+            background: #f3e5f5;
+            border: 1px solid #ce93d8;
+            border-radius: 6px;
+            text-align: left;
+        }
+        .diary-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+            font-size: 14px;
+        }
+        .diary-textarea {
+            width: 100%;
+            height: 64px;
+            padding: 8px;
+            font-size: 14px;
+            font-family: sans-serif;
+            border: 1px solid #ba68c8;
+            border-radius: 4px;
+            box-sizing: border-box;
+            resize: vertical;
+            background: #fff;
+        }
+        .diary-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 6px;
+        }
+
         .accumulated-box {
             width: 100%;
             max-width: 610px;
@@ -107,7 +162,6 @@
             <!-- 動的に生成されます -->
         </select><br>
         <button id="connectBtn" style="background-color: #bbdefb; font-weight: bold; margin-top: 6px;">Bluetooth 接続</button>
-        <!-- Bluetooth 切断ボタン -->
         <button id="disconnectBtn" style="background-color: #ffcdd2; font-weight: bold; margin-top: 6px; display: none;">Bluetooth 切断</button>
         <br>
         <button id="addDeviceBtn" style="font-size: 13px; padding: 6px 10px; margin-top: 6px;">＋ 新規個体を手持追加</button>
@@ -138,7 +192,7 @@
 
     <!-- 体重手動入力コントロール -->
     <div class="weight-box">
-        <label for="weightInput">今日の体重 (g): </label>
+        <label for="weightInput">選択日の体重 (g): </label>
         <input type="number" id="weightInput" step="0.1" placeholder="例: 180" style="width: 90px;">
         <button id="saveWeightBtn">体重を保存</button>
     </div>
@@ -146,6 +200,7 @@
     <!-- 全体推移グラフ -->
     <div class="chart-box">
         <h3>【日付ごとの推移】 <span id="displayDateRange" style="font-size: 15px; color: #555; font-weight: bold; margin-left: 8px;"></span></h3>
+        <div style="font-size: 12px; color: #666; margin-bottom: 4px;">※オレンジ色の棒（または大きい点）が現在選択中の日付です</div>
         <div class="chart-container-wrapper">
             <canvas id="wheelChart"></canvas>
         </div>
@@ -181,12 +236,11 @@
         <canvas id="hourlyChart"></canvas>
     </div>
 
-    <!-- 日付操作コントロール（グラフ間に配置） -->
+    <!-- 日付操作コントロール（カレンダー選択で即座に反映） -->
     <div class="date-controls">
         <button id="prevDayBtn">◀ 前日</button>
         <input type="date" id="dateFilter">
         <button id="nextDayBtn">翌日 ▶</button>
-        <button id="filterBtn">指定日周辺を表示</button>
         <button id="resetBtn">最新に戻る</button>
     </div>
 
@@ -195,11 +249,31 @@
         <b>【選択個体・日の確定データ】</b><br>
         対象個体: <span id="displayDeviceName" style="color: #d32f2f; font-weight: bold;">--</span><br>
         対象日付: <span id="displayDate" style="color: #1976d2; font-weight: bold;">--</span><br>
+
+        <!-- データなし日の前後ジャンプ案内 -->
+        <div id="jumpNavBox" class="jump-nav-box">
+            <div style="color: #e65100; font-weight: bold; margin-bottom: 4px;">この日の運動記録はありません。近くの記録日へ移動：</div>
+            <div id="jumpNavButtons"></div>
+        </div>
+
         運動時間帯: <span id="displayStatsTimeRange" style="color: #2e7d32; font-weight: bold;">--:-- ～ --:--</span><br>
         体重: <span id="displayWeight">--</span> g<br>
         総運動時間: <span id="totalDuration">--</span> 分<br>
         平均速度: <span id="avgSpeed">--</span> cm/s<br>
         総回転数: <span id="totalRpm">-- 回</span><br>
+
+        <!-- 日ごとの日記・メモ入力エリア -->
+        <div class="diary-box">
+            <div class="diary-header">
+                <b style="color: #6a1b9a;">📝 今日のメモ・日記（<span id="diaryTargetDateLabel">--</span>）</b>
+                <span id="diaryCharCount" style="font-size: 12px; color: #666;">0 / 120文字</span>
+            </div>
+            <textarea id="diaryInput" class="diary-textarea" maxlength="120" placeholder="体調やエサの食べ具合、気になったことなどをメモ（120文字まで）"></textarea>
+            <div class="diary-footer">
+                <span id="diarySavedStatus" style="font-size: 12px; color: #2e7d32; font-weight: bold;"></span>
+                <button id="saveDiaryBtn" style="padding: 6px 14px; font-size: 13.5px; background-color: #8e24aa; color: white; border: none; font-weight: bold;">日記を保存</button>
+            </div>
+        </div>
         
         <!-- 時刻別詳細（回転数＆運動時間）表示エリア -->
         <div id="hourlyBreakdown" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #ccc; font-size: 13.5px; color: #444; text-align: left; line-height: 1.6;">
@@ -265,6 +339,12 @@
             return isNaN(val) ? 50 : val;
         }
 
+        // CSV用テキストの安全化（カンマ・改行の置換）
+        function sanitizeDiaryForCsv(text) {
+            if (!text) return "";
+            return String(text).replace(/\r\n|\r|\n/g, ' ').replace(/,/g, '、').trim();
+        }
+
         // 時間フォーマット変換（秒 → ○分○秒）
         function formatDuration(seconds) {
             if (!seconds || seconds <= 0) return "0秒";
@@ -293,7 +373,6 @@
             return cleaned;
         }
 
-        // yyyy-mm-dd または 0-0-0 形式かどうか判定
         function isValidDateFormat(str) {
             if (!str) return false;
             return /^\d{1,4}[-/]\d{1,2}[-/]\d{1,2}$/.test(str.trim());
@@ -393,8 +472,8 @@
             data: {
                 labels: [],
                 datasets: [
-                    { label: '回転数 (回)', type: 'line', data: [], borderColor: metricStyles[0].borderColor, backgroundColor: 'transparent', yAxisID: 'y', tension: 0.1, order: 1, hidden: false },
-                    { label: '平均速度 (cm/s)', type: 'line', data: [], borderColor: metricStyles[1].borderColor, backgroundColor: 'transparent', yAxisID: 'y2', tension: 0.1, order: 1, hidden: false },
+                    { label: '回転数 (回)', type: 'line', data: [], borderColor: metricStyles[0].borderColor, backgroundColor: 'transparent', yAxisID: 'y', tension: 0.1, order: 1, hidden: false, pointRadius: 3, pointHoverRadius: 6 },
+                    { label: '平均速度 (cm/s)', type: 'line', data: [], borderColor: metricStyles[1].borderColor, backgroundColor: 'transparent', yAxisID: 'y2', tension: 0.1, order: 1, hidden: false, pointRadius: 3, pointHoverRadius: 6 },
                     { label: '運動時間 (分)', type: 'bar', data: [], borderColor: metricStyles[2].borderColor, backgroundColor: metricStyles[2].bgColor, borderWidth: 1, yAxisID: 'y2', order: 2, hidden: false },
                     { label: '体重 (g)', type: 'line', data: [], borderColor: metricStyles[3].borderColor, backgroundColor: 'transparent', yAxisID: 'y3', tension: 0.1, order: 1, hidden: false, spanGaps: true, pointRadius: 4, pointHoverRadius: 6 }
                 ]
@@ -441,6 +520,44 @@
         });
 
         let isViewingSpecificDate = false;
+        let currentSelectedDateStr = "";
+
+        // カレンダーの選択可能範囲（min / max）を履歴データに合わせて更新
+        function updateDateFilterBounds(history) {
+            const dateFilter = document.getElementById('dateFilter');
+            if (!dateFilter) return;
+            const todayStr = formatDateString(new Date());
+
+            if (history && history.length > 0) {
+                const minDate = normalizeDateStr(history[0].time);
+                const latestHistoryDate = normalizeDateStr(history[history.length - 1].time);
+                // 今日とデータ最新日のうち未来の方をmaxに設定（テストデータ等にも対応）
+                const maxDate = latestHistoryDate > todayStr ? latestHistoryDate : todayStr;
+                dateFilter.min = minDate;
+                dateFilter.max = maxDate;
+            } else {
+                dateFilter.removeAttribute('min');
+                dateFilter.max = todayStr;
+            }
+        }
+
+        // 日記UIの更新
+        function updateDiaryUI(dateStr, diaryText) {
+            const labelEl = document.getElementById('diaryTargetDateLabel');
+            const inputEl = document.getElementById('diaryInput');
+            const countEl = document.getElementById('diaryCharCount');
+            const statusEl = document.getElementById('diarySavedStatus');
+
+            labelEl.textContent = dateStr || "--";
+            inputEl.value = diaryText || "";
+            countEl.textContent = `${inputEl.value.length} / 120文字`;
+            statusEl.textContent = "";
+        }
+
+        document.getElementById('diaryInput').addEventListener('input', (e) => {
+            document.getElementById('diaryCharCount').textContent = `${e.target.value.length} / 120文字`;
+            document.getElementById('diarySavedStatus').textContent = "";
+        });
 
         function renderRecentData(limit = getDisplayLimit()) {
             isViewingSpecificDate = false;
@@ -454,18 +571,25 @@
 
             let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
             history.sort((a, b) => new Date(a.time) - new Date(b.time));
+            updateDateFilterBounds(history);
 
             const recentData = history.slice(-limit);
-            updateChartWithData(recentData);
 
             if (recentData.length > 0) {
                 const latest = recentData[recentData.length - 1];
+                const latestDateStr = normalizeDateStr(latest.time);
+                currentSelectedDateStr = latestDateStr;
+                updateChartWithData(recentData, latestDateStr);
                 updateStatsAndHourly(latest);
-                document.getElementById('dateFilter').value = normalizeDateStr(latest.time);
-                updateLatestAccumulatedAndRecordsDisplay(history, normalizeDateStr(latest.time));
+                document.getElementById('dateFilter').value = latestDateStr;
+                updateLatestAccumulatedAndRecordsDisplay(history, latestDateStr);
             } else {
-                clearStatsAndHourly("--");
+                const todayStr = formatDateString(new Date());
+                currentSelectedDateStr = todayStr;
+                updateChartWithData([], null);
+                clearStatsAndHourly("--", []);
                 document.getElementById('dateFilter').value = "";
+                updateDiaryUI(todayStr, "");
                 updateLatestAccumulatedAndRecordsDisplay(history, null);
             }
         }
@@ -481,9 +605,11 @@
             document.getElementById('displayDeviceName').textContent = displayName;
 
             const normalizedTarget = normalizeDateStr(targetDateStr);
+            currentSelectedDateStr = normalizedTarget;
 
             let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
             history.sort((a, b) => new Date(a.time) - new Date(b.time));
+            updateDateFilterBounds(history);
 
             let targetIndex = history.findIndex(item => normalizeDateStr(item.time) === normalizedTarget);
             let displayData = [];
@@ -494,16 +620,23 @@
                 if (end - start < limit && start > 0) { start = Math.max(0, end - limit); }
                 displayData = history.slice(start, end);
             } else {
-                displayData = history.slice(-limit);
+                // 該当日のデータがない場合でも、前後の日付周辺を表示できるよう最も近い位置を探す
+                let nearestIndex = history.findIndex(item => normalizeDateStr(item.time) > normalizedTarget);
+                if (nearestIndex === -1) nearestIndex = history.length;
+                let half = Math.floor(limit / 2);
+                let start = Math.max(0, nearestIndex - half);
+                let end = Math.min(history.length, start + limit);
+                if (end - start < limit && start > 0) { start = Math.max(0, end - limit); }
+                displayData = history.slice(start, end);
             }
 
-            updateChartWithData(displayData);
+            updateChartWithData(displayData, normalizedTarget);
 
             const targetRecord = history.find(item => normalizeDateStr(item.time) === normalizedTarget);
             if (targetRecord) {
                 updateStatsAndHourly(targetRecord);
             } else {
-                clearStatsAndHourly(normalizedTarget + " (データなし)");
+                clearStatsAndHourly(normalizedTarget + " (データなし)", history, normalizedTarget);
             }
             updateLatestAccumulatedAndRecordsDisplay(history, normalizedTarget);
         }
@@ -518,12 +651,11 @@
             }
         });
 
-        // 累計回転数（最新値）と、選択日付時点での最高記録（最高回転数・最高平均速度）の表示更新
+        // 累計回転数（最新値）と、選択日付時点での最高記録の表示更新
         function updateLatestAccumulatedAndRecordsDisplay(history, targetDateStr) {
             let latestAccRpm = undefined;
             let latestDiameter = undefined;
 
-            // 全履歴から最新の累計回転数と回し車直径を取得
             for (let i = history.length - 1; i >= 0; i--) {
                 const item = history[i];
                 if (latestAccRpm === undefined && item.accumulatedRpm !== undefined && item.accumulatedRpm !== null) {
@@ -535,7 +667,6 @@
                 if (latestAccRpm !== undefined && latestDiameter !== undefined) break;
             }
 
-            // 累計表示
             const targetEl = document.getElementById('displayAccumulatedRpm');
             if (latestAccRpm !== undefined && latestAccRpm !== null) {
                 let text = `${Number(latestAccRpm).toLocaleString()} 回`;
@@ -548,7 +679,6 @@
                 targetEl.textContent = "-- 回";
             }
 
-            // 選択日付（targetDateStr）時点での最高記録を抽出
             const recordTitleEl = document.getElementById('recordTitle');
             const maxRpmEl = document.getElementById('displayMaxRpmRecord');
             const maxSpeedEl = document.getElementById('displayMaxSpeedRecord');
@@ -562,10 +692,8 @@
 
             recordTitleEl.textContent = `【最高記録（${targetDateStr} 時点）】`;
 
-            // 選択日付そのもののレコードを探す
             const targetRecord = history.find(item => normalizeDateStr(item.time) === targetDateStr);
             
-            // 選択日時点の直径を取得
             let diameterAtDate = (targetRecord && targetRecord.diameter > 0) ? targetRecord.diameter : latestDiameter;
             if (!diameterAtDate) {
                 for (let i = history.length - 1; i >= 0; i--) {
@@ -582,7 +710,6 @@
             let bestSpeedVal = 0;
 
             if (targetRecord) {
-                // 選択日のレコードが存在する場合は、受信データに含まれていた最高記録をそのまま採用（0なら記録なし）
                 if (targetRecord.maxRpm !== undefined && targetRecord.maxRpm !== null && !isNaN(targetRecord.maxRpm) && targetRecord.maxRpm > 0) {
                     bestRpmVal = targetRecord.maxRpm;
                     bestRpmDate = targetRecord.maxRpmDate || "";
@@ -592,7 +719,6 @@
                     bestSpeedDate = targetRecord.maxSpeedDate || "";
                 }
             } else {
-                // 選択日にレコードがない場合（データなし日）は、その日より前の直近レコードの最高記録を参照
                 for (let i = history.length - 1; i >= 0; i--) {
                     const item = history[i];
                     if (normalizeDateStr(item.time) < targetDateStr) {
@@ -609,7 +735,6 @@
                 }
             }
 
-            // 最高回転数表示（走行距離 m 計算）
             if (bestRpmVal > 0) {
                 const datePrefix = bestRpmDate ? `${normalizeDateStr(bestRpmDate)} : ` : "";
                 let rpmStr = `${datePrefix}${Number(bestRpmVal).toLocaleString()} 回`;
@@ -622,7 +747,6 @@
                 maxRpmEl.textContent = "記録なし";
             }
 
-            // 最高平均速度表示（cm/s と km/h 計算）
             if (bestSpeedVal > 0) {
                 const datePrefix = bestSpeedDate ? `${normalizeDateStr(bestSpeedDate)} : ` : "";
                 const speedCmSec = Number(bestSpeedVal);
@@ -633,9 +757,12 @@
             }
         }
 
-        function updateChartWithData(dataList) {
+        // 全体推移グラフ描画（選択中の日付をオレンジ色の棒＆大きいポイントでハイライト）
+        function updateChartWithData(dataList, highlightDateStr = null) {
             wheelChart.data.labels = [];
             wheelChart.data.datasets.forEach(ds => ds.data = []);
+
+            const normHighlight = highlightDateStr ? normalizeDateStr(highlightDateStr) : null;
 
             dataList.forEach(item => {
                 wheelChart.data.labels.push(normalizeDateStr(item.time));
@@ -644,6 +771,31 @@
                 wheelChart.data.datasets[2].data.push(item.duration || 0);
                 wheelChart.data.datasets[3].data.push(item.weight !== undefined ? item.weight : null);
             });
+
+            // 選択日のハイライトスタイル適用
+            wheelChart.data.datasets.forEach((ds, idx) => {
+                if (ds.type === 'bar') {
+                    ds.backgroundColor = dataList.map(item => 
+                        normalizeDateStr(item.time) === normHighlight ? 'rgba(255, 152, 0, 0.75)' : metricStyles[idx].bgColor
+                    );
+                    ds.borderColor = dataList.map(item => 
+                        normalizeDateStr(item.time) === normHighlight ? 'rgb(230, 81, 0)' : metricStyles[idx].borderColor
+                    );
+                    ds.borderWidth = dataList.map(item => 
+                        normalizeDateStr(item.time) === normHighlight ? 2 : 1
+                    );
+                } else {
+                    ds.backgroundColor = 'transparent';
+                    ds.borderColor = metricStyles[idx].borderColor;
+                    ds.pointRadius = dataList.map(item => 
+                        normalizeDateStr(item.time) === normHighlight ? 7 : (idx === 3 ? 4 : 3)
+                    );
+                    ds.pointBackgroundColor = dataList.map(item => 
+                        normalizeDateStr(item.time) === normHighlight ? 'rgb(255, 152, 0)' : metricStyles[idx].borderColor
+                    );
+                }
+            });
+
             wheelChart.update();
 
             const dateRangeEl = document.getElementById('displayDateRange');
@@ -661,6 +813,7 @@
         function updateStatsAndHourly(record) {
             const displayDateStr = normalizeDateStr(record.time);
             document.getElementById('displayDate').textContent = displayDateStr;
+            document.getElementById('jumpNavBox').style.display = 'none';
             document.getElementById('displayWeight').textContent = (record.weight !== undefined && record.weight !== null) ? record.weight : "--";
             
             const timeRangeText = record.timeRange || "--:-- ～ --:--";
@@ -677,6 +830,9 @@
                 rpmText += `（${distMeter.toLocaleString()} m）`;
             }
             document.getElementById('totalRpm').textContent = rpmText;
+
+            // 日記UIの更新
+            updateDiaryUI(displayDateStr, record.diary || "");
 
             const currDateObj = parseDateString(displayDateStr);
             if (currDateObj) {
@@ -715,7 +871,7 @@
             document.getElementById('hourlyBreakdown').innerHTML = breakdownHTML;
         }
 
-        function clearStatsAndHourly(dateStr) {
+        function clearStatsAndHourly(dateStr, history = [], rawTargetDate = null) {
             document.getElementById('displayDate').textContent = dateStr;
             document.getElementById('displayWeight').textContent = "--";
             document.getElementById('displayTimeRange').textContent = "--:-- ～ --:--";
@@ -724,6 +880,37 @@
             document.getElementById('avgSpeed').textContent = "--";
             document.getElementById('totalRpm').textContent = "-- 回";
             document.getElementById('hourlyBreakdown').innerHTML = "";
+
+            const cleanDate = rawTargetDate || normalizeDateStr(dateStr);
+            updateDiaryUI(cleanDate, "");
+
+            // 前後の記録日へのジャンプボタンを生成
+            const jumpBox = document.getElementById('jumpNavBox');
+            const jumpBtns = document.getElementById('jumpNavButtons');
+            if (cleanDate && history && history.length > 0) {
+                let prevRecDate = null;
+                let nextRecDate = null;
+                for (let i = 0; i < history.length; i++) {
+                    const d = normalizeDateStr(history[i].time);
+                    if (d < cleanDate) prevRecDate = d;
+                    if (d > cleanDate && !nextRecDate) nextRecDate = d;
+                }
+                if (prevRecDate || nextRecDate) {
+                    let html = "";
+                    if (prevRecDate) {
+                        html += `<button type="button" class="jump-btn" onclick="showDateDataAndAround('${prevRecDate}')">◀ 直前の記録日 (${prevRecDate})</button>`;
+                    }
+                    if (nextRecDate) {
+                        html += `<button type="button" class="jump-btn" onclick="showDateDataAndAround('${nextRecDate}')">次の記録日 (${nextRecDate}) ▶</button>`;
+                    }
+                    jumpBtns.innerHTML = html;
+                    jumpBox.style.display = 'block';
+                } else {
+                    jumpBox.style.display = 'none';
+                }
+            } else {
+                jumpBox.style.display = 'none';
+            }
             
             const currDateObj = parseDateString(dateStr);
             if (currDateObj) {
@@ -879,7 +1066,7 @@
             }
         }
 
-        // --- 内部パース用関数（回転数と秒数が交互に並ぶ新形式対応） ---
+        // --- 内部パース用関数 ---
         function parseBodyCols(bCols) {
             let hArr = [];
             let dArr = [];
@@ -906,10 +1093,16 @@
             return { hArr, dArr, wVal };
         }
 
-        // CSVデータのパースと保存（末尾の最高記録4項目対応: 0-0-0形式も許容）
-        function processCSV(csvLine, targetDeviceKey = null, isBulkImport = false) {
+        // CSVデータのパースと保存（末尾の日記列・最高記録4項目に対応）
+        function processCSV(csvLine, targetDeviceKey = null, isBulkImport = false, hasDiaryCol = false) {
             let values = csvLine.split(',');
             if (values.length < 5) return; 
+
+            let diaryVal = undefined;
+            if (hasDiaryCol && values.length >= 15) {
+                diaryVal = values[values.length - 1].trim();
+                values = values.slice(0, values.length - 1);
+            }
 
             const dateValue = normalizeDateStr(values[0]);
             const rpmValue = parseFloat(values[1]);
@@ -1032,6 +1225,9 @@
                     history[existingIndex].maxSpeedDate = maxSpeedDateVal;
                     history[existingIndex].maxSpeed = maxSpeedVal;
                 }
+                if (diaryVal !== undefined && diaryVal !== "") {
+                    history[existingIndex].diary = diaryVal;
+                }
             } else {
                 history.push({ 
                     time: dateValue, rpm: rpmValue, speed: speedValue, duration: timeValue, 
@@ -1039,7 +1235,8 @@
                     hourly: hourlyArr, hourlyDur: hourlyDurArr, 
                     timeRange: timeRangeStr, diameter: diameterVal, accumulatedRpm: accumulatedRpmVal,
                     maxRpmDate: maxRpmDateVal, maxRpm: maxRpmVal,
-                    maxSpeedDate: maxSpeedDateVal, maxSpeed: maxSpeedVal
+                    maxSpeedDate: maxSpeedDateVal, maxSpeed: maxSpeedVal,
+                    diary: diaryVal || ""
                 });
                 if (history.length > 10000) history.shift();
             }
@@ -1057,7 +1254,7 @@
         document.getElementById('saveWeightBtn').addEventListener('click', () => {
             const weightVal = parseFloat(document.getElementById('weightInput').value);
             if (isNaN(weightVal)) { alert("有効な体重の数値を入力してください。"); return; }
-            let targetDateStr = normalizeDateStr(document.getElementById('dateFilter').value);
+            let targetDateStr = normalizeDateStr(document.getElementById('dateFilter').value) || currentSelectedDateStr;
             if (!targetDateStr) { targetDateStr = formatDateString(new Date()); }
 
             let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
@@ -1065,12 +1262,32 @@
             if (existingIndex !== -1) {
                 history[existingIndex].weight = weightVal;
             } else {
-                history.push({ time: targetDateStr, rpm: 0, speed: 0, duration: 0, weight: weightVal, hourly: new Array(24).fill(0), hourlyDur: new Array(24).fill(0), timeRange: "" });
+                history.push({ time: targetDateStr, rpm: 0, speed: 0, duration: 0, weight: weightVal, hourly: new Array(24).fill(0), hourlyDur: new Array(24).fill(0), timeRange: "", diary: "" });
             }
             history.sort((a, b) => new Date(a.time) - new Date(b.time));
             localStorage.setItem(getStorageKey(), JSON.stringify(history));
             alert(`[${getCurrentDeviceKey()}] ${targetDateStr} の体重 ${weightVal}g を保存しました！`);
             showDateDataAndAround(targetDateStr);
+        });
+
+        // 日記・メモの保存
+        document.getElementById('saveDiaryBtn').addEventListener('click', () => {
+            const diaryText = document.getElementById('diaryInput').value.trim();
+            let targetDateStr = normalizeDateStr(document.getElementById('dateFilter').value) || currentSelectedDateStr;
+            if (!targetDateStr) { targetDateStr = formatDateString(new Date()); }
+
+            let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
+            let existingIndex = history.findIndex(item => normalizeDateStr(item.time) === targetDateStr);
+            if (existingIndex !== -1) {
+                history[existingIndex].diary = diaryText;
+            } else {
+                history.push({ time: targetDateStr, rpm: 0, speed: 0, duration: 0, hourly: new Array(24).fill(0), hourlyDur: new Array(24).fill(0), timeRange: "", diary: diaryText });
+            }
+            history.sort((a, b) => new Date(a.time) - new Date(b.time));
+            localStorage.setItem(getStorageKey(), JSON.stringify(history));
+            
+            showDateDataAndAround(targetDateStr);
+            document.getElementById('diarySavedStatus').textContent = `✓ ${targetDateStr} の日記を保存しました`;
         });
 
         // 共通CSVインポート処理ロジック
@@ -1082,6 +1299,7 @@
             const headerCols = lines[0].split(',');
             const hasBleAndName = headerCols.length > 1 && headerCols[0].includes("Bluetooth") && headerCols[1].includes("個体名");
             const hasOnlyDeviceCol = !hasBleAndName && (headerCols[0].includes("個体名") || headerCols[0].includes("デバイス"));
+            const hasDiaryCol = headerCols[headerCols.length - 1] && (headerCols[headerCols.length - 1].includes("日記") || headerCols[headerCols.length - 1].includes("メモ"));
             
             const isHeader = lines[0].includes("日付") || lines[0].includes("回転数") || lines[0].includes("Bluetooth");
             const startIndex = isHeader ? 1 : 0; 
@@ -1124,7 +1342,7 @@
                         localStorage.setItem('wheelDeviceNamesMap', JSON.stringify(map));
                     }
                 }
-                processCSV(line, targetDevice, true);
+                processCSV(line, targetDevice, true, hasDiaryCol);
                 importedCount++;
             }
             updateDeviceSelectOptions(getCurrentDeviceKey());
@@ -1174,12 +1392,17 @@
             const selectedIndex = parseInt(e.target.value);
             wheelChart.data.datasets.forEach((ds, index) => {
                 if (index === selectedIndex) {
-                    ds.type = 'bar'; ds.backgroundColor = metricStyles[index].bgColor; ds.borderColor = metricStyles[index].borderColor; ds.borderWidth = 1; ds.order = 2;
+                    ds.type = 'bar'; ds.borderWidth = 1; ds.order = 2;
                 } else {
                     ds.type = 'line'; ds.backgroundColor = 'transparent'; ds.borderColor = metricStyles[index].borderColor; ds.borderWidth = 2; ds.tension = 0.1; ds.order = 1;
                 }
             });
-            wheelChart.update();
+            // 選択日ハイライトを再適用してグラフ更新
+            if (isViewingSpecificDate && dateFilter.value) {
+                renderDataAroundDate(dateFilter.value, getDisplayLimit());
+            } else {
+                renderRecentData(getDisplayLimit());
+            }
         });
 
         const dateFilter = document.getElementById('dateFilter');
@@ -1193,10 +1416,6 @@
             if (dateFilter.value) {
                 showDateDataAndAround(dateFilter.value);
             }
-        });
-        document.getElementById('filterBtn').addEventListener('click', () => {
-            if (!dateFilter.value) { alert("日付を選択してください。"); return; }
-            showDateDataAndAround(dateFilter.value);
         });
         function shiftDate(days) {
             let baseDateStr = dateFilter.value;
@@ -1255,7 +1474,7 @@
             URL.revokeObjectURL(link.href);
         });
 
-        // 選択個体エクスポート（新フォーマット＋最高記録対応）
+        // 選択個体エクスポート（新フォーマット＋最高記録＋日記対応）
         document.getElementById('downloadCsvBtn').addEventListener('click', () => {
             let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
             if (history.length === 0) { alert("保存するデータがありません。"); return; }
@@ -1263,7 +1482,7 @@
 
             let csvContent = "Bluetooth名,個体名(表示名),日付,回転数(回),平均速度(cm/s),運動時間(分),体重(g)";
             hLabelsShort.forEach(l => { csvContent += `,${l},${l}運動(秒)`; });
-            csvContent += ",開始時,開始分,終了時,終了分,直径(cm),累計回転数(回),最高回転数記録日,最高回転数(回),最高平均速度記録日,最高平均速度(cm/s)\r\n";
+            csvContent += ",開始時,開始分,終了時,終了分,直径(cm),累計回転数(回),最高回転数記録日,最高回転数(回),最高平均速度記録日,最高平均速度(cm/s),日記メモ\r\n";
             
             const currentDevKey = getCurrentDeviceKey();
             const map = getDeviceNamesMap();
@@ -1288,8 +1507,9 @@
                 const maxRpmStr = item.maxRpm !== undefined && item.maxRpm !== null ? item.maxRpm : 0;
                 const maxSpeedDateStr = item.maxSpeedDate ? normalizeDateStr(item.maxSpeedDate) : "0-0-0";
                 const maxSpeedStr = item.maxSpeed !== undefined && item.maxSpeed !== null ? item.maxSpeed : 0;
+                const diaryStr = sanitizeDiaryForCsv(item.diary);
 
-                csvContent += `${currentDevKey},${customName},${normalizeDateStr(item.time)},${item.rpm || 0},${item.speed || 0},${item.duration || 0},${w}${hourlyStr},${timeCols.join(',')},${diameterStr},${accRpmStr},${maxRpmDateStr},${maxRpmStr},${maxSpeedDateStr},${maxSpeedStr}\r\n`;
+                csvContent += `${currentDevKey},${customName},${normalizeDateStr(item.time)},${item.rpm || 0},${item.speed || 0},${item.duration || 0},${w}${hourlyStr},${timeCols.join(',')},${diameterStr},${accRpmStr},${maxRpmDateStr},${maxRpmStr},${maxSpeedDateStr},${maxSpeedStr},${diaryStr}\r\n`;
             });
 
             const today = formatDateString(new Date());
@@ -1299,7 +1519,7 @@
             showCsvModal(csvContent, filename);
         });
 
-        // 全個体エクスポート（新フォーマット＋最高記録対応）
+        // 全個体エクスポート（新フォーマット＋最高記録＋日記対応）
         document.getElementById('downloadAllCsvBtn').addEventListener('click', () => {
             const validOptions = Array.from(document.getElementById('deviceSelect').options).map(opt => opt.value);
             const map = getDeviceNamesMap();
@@ -1321,7 +1541,7 @@
 
             let csvContent = "Bluetooth名,個体名(表示名),日付,回転数(回),平均速度(cm/s),運動時間(分),体重(g)";
             hLabelsShort.forEach(l => { csvContent += `,${l},${l}運動(秒)`; });
-            csvContent += ",開始時,開始分,終了時,終了分,直径(cm),累計回転数(回),最高回転数記録日,最高回転数(回),最高平均速度記録日,最高平均速度(cm/s)\r\n";
+            csvContent += ",開始時,開始分,終了時,終了分,直径(cm),累計回転数(回),最高回転数記録日,最高回転数(回),最高平均速度記録日,最高平均速度(cm/s),日記メモ\r\n";
 
             allHistory.forEach(item => {
                 const w = item.weight !== undefined && item.weight !== null ? item.weight : "";
@@ -1342,8 +1562,9 @@
                 const maxRpmStr = item.maxRpm !== undefined && item.maxRpm !== null ? item.maxRpm : 0;
                 const maxSpeedDateStr = item.maxSpeedDate ? normalizeDateStr(item.maxSpeedDate) : "0-0-0";
                 const maxSpeedStr = item.maxSpeed !== undefined && item.maxSpeed !== null ? item.maxSpeed : 0;
+                const diaryStr = sanitizeDiaryForCsv(item.diary);
 
-                csvContent += `${item.devKey},${item.customName},${normalizeDateStr(item.time)},${item.rpm || 0},${item.speed || 0},${item.duration || 0},${w}${hourlyStr},${timeCols.join(',')},${diameterStr},${accRpmStr},${maxRpmDateStr},${maxRpmStr},${maxSpeedDateStr},${maxSpeedStr}\r\n`;
+                csvContent += `${item.devKey},${item.customName},${normalizeDateStr(item.time)},${item.rpm || 0},${item.speed || 0},${item.duration || 0},${w}${hourlyStr},${timeCols.join(',')},${diameterStr},${accRpmStr},${maxRpmDateStr},${maxRpmStr},${maxSpeedDateStr},${maxSpeedStr},${diaryStr}\r\n`;
             });
 
             const today = formatDateString(new Date());
