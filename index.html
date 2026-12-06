@@ -298,6 +298,14 @@
         </select>
     </div>
 
+    <!-- 日付操作コントロール（カレンダー選択で即座に反映） -->
+    <div class="date-controls">
+        <button id="prevDayBtn">◀ 前日</button>
+        <input type="date" id="dateFilter">
+        <button id="nextDayBtn">翌日 ▶</button>
+        <button id="resetBtn">最新に戻る</button>
+    </div>
+   
     <!-- 12時〜翌11時 時間帯別分布グラフ -->
     <div class="chart-box">
         <h3 id="hourlyTitle">【24時間分布】</h3>
@@ -311,13 +319,7 @@
         <canvas id="hourlyChart"></canvas>
     </div>
 
-    <!-- 日付操作コントロール（カレンダー選択で即座に反映） -->
-    <div class="date-controls">
-        <button id="prevDayBtn">◀ 前日</button>
-        <input type="date" id="dateFilter">
-        <button id="nextDayBtn">翌日 ▶</button>
-        <button id="resetBtn">最新に戻る</button>
-    </div>
+
 
     <!-- 集計結果表示エリア -->
     <div id="statsContainer">
