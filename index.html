@@ -281,8 +281,8 @@
         </div>
         <label for="barTargetSelect">全体棒グラフの対象: </label>
         <select id="barTargetSelect">
-            <option value="2" selected>運動時間 (分)</option>
-            <option value="0">回転数 (回)</option>
+            <option value="2">運動時間 (分)</option>
+            <option value="0" selected>回転数 (回)</option>
             <option value="1">平均速度 (cm/s)</option>
             <option value="3">体重 (g)</option>
         </select>
@@ -566,16 +566,17 @@
             { borderColor: 'rgb(156, 39, 176)',  bgColor: 'rgba(156, 39, 176, 0.3)' }   
         ];
 
+        // 起動時のデフォルト棒グラフを「回転数 (回)」(datasets[0]) に設定
         const ctx = document.getElementById('wheelChart').getContext('2d');
         const wheelChart = new Chart(ctx, {
             type: 'line',
             data: {
                 labels: [],
                 datasets: [
-                    { label: '回転数 (回)', type: 'line', data: [], borderColor: metricStyles[0].borderColor, backgroundColor: 'transparent', yAxisID: 'y', tension: 0.1, order: 1, hidden: false, pointRadius: 3, pointHoverRadius: 6 },
-                    { label: '平均速度 (cm/s)', type: 'line', data: [], borderColor: metricStyles[1].borderColor, backgroundColor: 'transparent', yAxisID: 'y2', tension: 0.1, order: 1, hidden: false, pointRadius: 3, pointHoverRadius: 6 },
-                    { label: '運動時間 (分)', type: 'bar', data: [], borderColor: metricStyles[2].borderColor, backgroundColor: metricStyles[2].bgColor, borderWidth: 1, yAxisID: 'y2', order: 2, hidden: false },
-                    { label: '体重 (g)', type: 'line', data: [], borderColor: metricStyles[3].borderColor, backgroundColor: 'transparent', yAxisID: 'y3', tension: 0.1, order: 1, hidden: false, spanGaps: true, pointRadius: 4, pointHoverRadius: 6 }
+                    { label: '回転数 (回)', type: 'bar', data: [], borderColor: metricStyles[0].borderColor, backgroundColor: metricStyles[0].bgColor, borderWidth: 1, yAxisID: 'y', order: 2, hidden: false },
+                    { label: '平均速度 (cm/s)', type: 'line', data: [], borderColor: metricStyles[1].borderColor, backgroundColor: 'transparent', borderWidth: 2, yAxisID: 'y2', tension: 0.1, order: 1, hidden: false, pointRadius: 3, pointHoverRadius: 6 },
+                    { label: '運動時間 (分)', type: 'line', data: [], borderColor: metricStyles[2].borderColor, backgroundColor: 'transparent', borderWidth: 2, yAxisID: 'y2', tension: 0.1, order: 1, hidden: false, pointRadius: 3, pointHoverRadius: 6 },
+                    { label: '体重 (g)', type: 'line', data: [], borderColor: metricStyles[3].borderColor, backgroundColor: 'transparent', borderWidth: 2, yAxisID: 'y3', tension: 0.1, order: 1, hidden: false, spanGaps: true, pointRadius: 4, pointHoverRadius: 6 }
                 ]
             },
             options: {
@@ -678,12 +679,11 @@
                 return;
             }
 
-            // 全角＃を半角#に正規化して比較
             const normQuery = query.replace(/^＃/, '#').toLowerCase();
             activeTagFilter = query.startsWith('#') || query.startsWith('＃') ? ('#' + query.slice(1)) : "";
 
             let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
-            history.sort((a, b) => new Date(b.time) - new Date(a.time)); // 新しい日付順に検索結果を表示
+            history.sort((a, b) => new Date(b.time) - new Date(a.time));
             updateTagCloud(history);
 
             const matched = history.filter(item => {
