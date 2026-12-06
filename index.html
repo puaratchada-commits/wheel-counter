@@ -11,7 +11,7 @@
         button, input, select { padding: 10px 14px; font-size: 15px; margin: 4px; cursor: pointer; border-radius: 6px; border: 1px solid #ccc; }
         button { background-color: #fff; transition: background 0.2s; }
         button:hover { background-color: #f0f0f0; }
-        .chart-box { width: 100%; max-width: 650px; margin: 15px auto; background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
+        .chart-box { width: 100%; max-width: 650px; margin: 15px auto; background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); box-sizing: border-box; }
         
         /* グラフコンテナの高さ調整 */
         .chart-container-wrapper {
@@ -19,21 +19,68 @@
             width: 100%;
             height: 400px;
         }
-        @media screen and (max-width: 600px) {
-            .chart-container-wrapper {
-                height: 350px;
-            }
-        }
         .chart-container-wrapper canvas {
             width: 100% !important;
             height: 100% !important;
+        }
+
+        .chart-options-row {
+            margin-top: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            font-size: 14px;
         }
 
         #statsContainer { margin-top: 15px; font-size: 15px; background-color: #f9f9f9; padding: 12px 18px; border-radius: 8px; display: inline-block; text-align: left; border: 1px solid #e0e0e0; line-height: 1.8; width: 100%; max-width: 610px; box-sizing: border-box; }
         .device-box { background: #e3f2fd; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #90caf9; }
         .weight-box { background: #f1f8e9; padding: 8px 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #c8e6c9; }
         .import-box { background: #fff3e0; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #ffe0b2; text-align: center; }
-        .date-controls { margin: 18px auto; max-width: 650px; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; }
+        .date-controls { margin: 14px auto; max-width: 650px; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; }
+
+        /* スマホ画面（600px以下）用のコンパクト調整 */
+        @media screen and (max-width: 600px) {
+            body { padding: 8px; }
+            .chart-box { padding: 10px 8px; margin: 10px auto; }
+            .chart-container-wrapper { height: 340px; }
+            
+            button, input, select {
+                padding: 6px 8px;
+                font-size: 12.5px;
+                margin: 2px;
+                border-radius: 5px;
+            }
+            #deviceSelect { font-size: 14px !important; padding: 6px 8px; }
+            
+            .chart-options-row {
+                font-size: 12px;
+                gap: 4px;
+            }
+            .chart-options-row select {
+                padding: 5px 6px;
+                font-size: 12px;
+            }
+
+            .date-controls {
+                margin: 10px auto;
+                gap: 3px;
+                flex-wrap: nowrap;
+            }
+            .date-controls button {
+                padding: 6px 7px;
+                font-size: 12px;
+                margin: 0;
+                white-space: nowrap;
+            }
+            .date-controls input[type="date"] {
+                padding: 5px 4px;
+                font-size: 12px;
+                margin: 0;
+                max-width: 112px;
+            }
+        }
         
         /* データなし時の前後ジャンプ案内 */
         .jump-nav-box {
@@ -279,23 +326,28 @@
         <div class="chart-container-wrapper">
             <canvas id="wheelChart"></canvas>
         </div>
-        <label for="barTargetSelect">全体棒グラフの対象: </label>
-        <select id="barTargetSelect">
-            <option value="2">運動時間 (分)</option>
-            <option value="0" selected>回転数 (回)</option>
-            <option value="1">平均速度 (cm/s)</option>
-            <option value="3">体重 (g)</option>
-        </select>
-        
-        <label for="displayDaysSelect">表示日数: </label>
-        <select id="displayDaysSelect">
-            <option value="7">7日</option>
-            <option value="14">14日</option>
-            <option value="30">30日</option>
-            <option value="50" selected>50日</option>
-            <option value="100">100日</option>
-            <option value="10000">全期間</option>
-        </select>
+        <div class="chart-options-row">
+            <div>
+                <label for="barTargetSelect">棒グラフ対象:</label>
+                <select id="barTargetSelect">
+                    <option value="2">運動時間 (分)</option>
+                    <option value="0" selected>回転数 (回)</option>
+                    <option value="1">平均速度 (cm/s)</option>
+                    <option value="3">体重 (g)</option>
+                </select>
+            </div>
+            <div>
+                <label for="displayDaysSelect">表示日数:</label>
+                <select id="displayDaysSelect">
+                    <option value="7">7日</option>
+                    <option value="14">14日</option>
+                    <option value="30">30日</option>
+                    <option value="50" selected>50日</option>
+                    <option value="100">100日</option>
+                    <option value="10000">全期間</option>
+                </select>
+            </div>
+        </div>
     </div>
 
     <!-- 日付操作コントロール（カレンダー選択で即座に反映） -->
@@ -318,8 +370,6 @@
         </div>
         <canvas id="hourlyChart"></canvas>
     </div>
-
-
 
     <!-- 集計結果表示エリア -->
     <div id="statsContainer">
