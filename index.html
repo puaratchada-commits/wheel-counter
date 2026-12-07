@@ -1871,6 +1871,26 @@
                 alert(`個体 [${customName}] のデータを完全に消去しました。`);
             }
         });
+
+// --- スマホの画面スリープ復帰・タブ切替時のグラフ消失対策 ---
+        function redrawChartsOnResume() {
+            if (document.visibilityState === 'visible') {
+                setTimeout(() => {
+                    if (typeof wheelChart !== 'undefined') {
+                        wheelChart.resize();
+                        wheelChart.update('none');
+                    }
+                    if (typeof hourlyChart !== 'undefined') {
+                        hourlyChart.resize();
+                        hourlyChart.update('none');
+                    }
+                }, 150);
+            }
+        }
+        document.addEventListener('visibilitychange', redrawChartsOnResume);
+        window.addEventListener('pageshow', redrawChartsOnResume);
+        window.addEventListener('focus', redrawChartsOnResume);
+        
     </script>
 </body>
 </html>
