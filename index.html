@@ -1872,25 +1872,49 @@
             }
         });
 
-// --- スマホの画面スリープ復帰・タブ切替時のグラフ消失対策 ---
-        function redrawChartsOnResume() {
-            if (document.visibilityState === 'visible') {
-                setTimeout(() => {
-                    if (typeof wheelChart !== 'undefined') {
-                        wheelChart.resize();
-                        wheelChart.update('none');
-                    }
-                    if (typeof hourlyChart !== 'undefined') {
-                        hourlyChart.resize();
-                        hourlyChart.update('none');
-                    }
-                }, 150);
+        // --- Android Chrome スリープ・タブ凍結復帰時のグラフ縮小・消失防止 ---
+        function forceRestoreCharts() {
+            if (document.visibilityState !== 'visible') return;
+
+            const targets = [
+                typeof wheelChart !== 'undefined' ? wheelChart : null,
+                typeof hourlyChart !== 'undefined' ? hourlyChart : null
+            ];
+
+            targets.forEach(chart => {
+                if (!chart || !chart.canvas) return;
+                chart.canvas.style.width = '100%';
+                chart.canvas.style.height = '100%';
+                chart.resize();
+                chart.update('none');
+            });
+        }
+
+        // 1. 親コンテナのサイズ変化を常時監視
+        if (typeof ResizeObserver !== 'undefined') {
+            const chartObserver = new ResizeObserver(() => {
+                forceRestoreCharts();
+            });
+            const wheelWrapper = document.querySelector('.chart-container-wrapper');
+            const hourlyCanvas = document.getElementById('hourlyChart');
+            if (wheelWrapper) chartObserver.observe(wheelWrapper);
+            if (hourlyCanvas && hourlyCanvas.parentElement) {
+                chartObserver.observe(hourlyCanvas.parentElement);
             }
         }
-        document.addEventListener('visibilitychange', redrawChartsOnResume);
-        window.addEventListener('pageshow', redrawChartsOnResume);
-        window.addEventListener('focus', redrawChartsOnResume);
-        
+
+        // 2. Android Chrome特有のページ凍結解除(resume)・タブ表示・画面回転を検知し段階的に再描画
+        ['visibilitychange', 'resume', 'pageshow', 'focus', 'resize'].forEach(evtName => {
+            window.addEventListener(evtName, () => {
+                setTimeout(forceRestoreCharts, 100);
+                setTimeout(forceRestoreCharts, 400);
+                setTimeout(forceRestoreCharts, 900);
+            });
+            document.addEventListener(evtName, () => {
+                setTimeout(forceRestoreCharts, 100);
+                setTimeout(forceRestoreCharts, 400);
+            });
+        });
     </script>
 </body>
 </html>
