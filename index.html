@@ -24,6 +24,17 @@
             height: 100% !important;
         }
 
+        /* 24時間分布グラフ用のラッパー */
+        .hourly-container-wrapper {
+            position: relative;
+            width: 100%;
+            height: 260px;
+        }
+        .hourly-container-wrapper canvas {
+            width: 100% !important;
+            height: 100% !important;
+        }
+
         .chart-options-row {
             margin-top: 8px;
             display: flex;
@@ -46,6 +57,7 @@
             body { padding: 8px; }
             .chart-box { padding: 10px 8px; margin: 10px auto; }
             .chart-container-wrapper { height: 340px; }
+            .hourly-container-wrapper { height: 220px; }
             
             button, input, select {
                 padding: 6px 8px;
@@ -327,7 +339,7 @@
     <div class="chart-box">
         <h3>【日付ごとの推移】 <span id="displayDateRange" style="font-size: 15px; color: #555; font-weight: bold; margin-left: 8px;"></span></h3>
         <div style="font-size: 12px; color: #666; margin-bottom: 4px;">※オレンジ色の棒（または大きい点）が現在選択中の日付です</div>
-        <div class="chart-container-wrapper">
+        <div class="chart-container-wrapper" id="wheelChartWrapper">
             <canvas id="wheelChart"></canvas>
         </div>
         <div class="chart-options-row">
@@ -372,7 +384,9 @@
             </span>
             <span class="time-range-badge">運動時間帯: <span id="displayTimeRange">--:-- ～ --:--</span></span>
         </div>
-        <canvas id="hourlyChart"></canvas>
+        <div class="hourly-container-wrapper" id="hourlyChartWrapper">
+            <canvas id="hourlyChart"></canvas>
+        </div>
     </div>
 
     <!-- 集計結果表示エリア -->
@@ -492,7 +506,6 @@
             return isNaN(val) ? 50 : val;
         }
 
-        // HTMLエスケープ用
         function escapeHtml(str) {
             if (!str) return "";
             return String(str)
@@ -503,13 +516,11 @@
                 .replace(/'/g, "&#039;");
         }
 
-        // CSV用テキストの安全化（カンマ・改行の置換）
         function sanitizeDiaryForCsv(text) {
             if (!text) return "";
             return String(text).replace(/\r\n|\r|\n/g, ' ').replace(/,/g, '、').trim();
         }
 
-        // 時間フォーマット変換（秒 → ○分○秒）
         function formatDuration(seconds) {
             if (!seconds || seconds <= 0) return "0秒";
             if (seconds <= 60) {
@@ -630,65 +641,113 @@
             { borderColor: 'rgb(156, 39, 176)',  bgColor: 'rgba(156, 39, 176, 0.3)' }   
         ];
 
-        // 起動時のデフォルト棒グラフを「回転数 (回)」(datasets[0]) に設定
-        const ctx = document.getElementById('wheelChart').getContext('2d');
-        const wheelChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: [],
-                datasets: [
-                    { label: '回転数 (回)', type: 'bar', data: [], borderColor: metricStyles[0].borderColor, backgroundColor: metricStyles[0].bgColor, borderWidth: 1, yAxisID: 'y', order: 2, hidden: false },
-                    { label: '平均速度 (cm/s)', type: 'line', data: [], borderColor: metricStyles[1].borderColor, backgroundColor: 'transparent', borderWidth: 2, yAxisID: 'y2', tension: 0.1, order: 1, hidden: false, pointRadius: 3, pointHoverRadius: 6 },
-                    { label: '運動時間 (分)', type: 'line', data: [], borderColor: metricStyles[2].borderColor, backgroundColor: 'transparent', borderWidth: 2, yAxisID: 'y2', tension: 0.1, order: 1, hidden: false, pointRadius: 3, pointHoverRadius: 6 },
-                    { label: '体重 (g)', type: 'line', data: [], borderColor: metricStyles[3].borderColor, backgroundColor: 'transparent', borderWidth: 2, yAxisID: 'y3', tension: 0.1, order: 1, hidden: false, spanGaps: true, pointRadius: 4, pointHoverRadius: 6 }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                onClick: (event, elements) => {
-                    if (elements && elements.length > 0) {
-                        const index = elements[0].index;
-                        const clickedDate = wheelChart.data.labels[index];
-                        if (clickedDate) { showDateDataAndAround(clickedDate); }
-                    }
-                },
-                scales: {
-                    y: { type: 'linear', display: true, position: 'left', beginAtZero: true },
-                    y2: { type: 'linear', display: true, position: 'right', grid: { drawOnChartArea: false }, beginAtZero: true },
-                    y3: { type: 'linear', display: false, position: 'right', suggestedMin: 0 }
-                }
-            }
-        });
-
         const hourlyLabels = ["12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00", "0:00", "1:00", "2:00", "3:00", "4:00", "5:00", "6:00", "7:00", "8:00", "9:00", "10:00", "11:00"];
         const hLabelsShort = ["12時", "13時", "14時", "15時", "16時", "17時", "18時", "19時", "20時", "21時", "22時", "23時", "0時", "1時", "2時", "3時", "4時", "5時", "6時", "7時", "8時", "9時", "10時", "11時"];
 
-        const ctxHourly = document.getElementById('hourlyChart').getContext('2d');
-        const hourlyChart = new Chart(ctxHourly, {
-            type: 'bar',
-            data: {
-                labels: hourlyLabels,
-                datasets: [{
-                    label: '時間帯別回転数 (回)',
-                    data: new Array(24).fill(0),
-                    backgroundColor: 'rgba(54, 162, 235, 0.5)',
-                    borderColor: 'rgb(54, 162, 235)',
-                    borderWidth: 1
-                }]
-            },
-            options: {
-                responsive: true,
-                plugins: { legend: { display: false } },
-                scales: { y: { beginAtZero: true } }
+        let wheelChart = null;
+        let hourlyChart = null;
+
+        // Chart.js インスタンスの生成・再生成（Android ChromeのDPR・サイズ破損からの完全復旧用）
+        function createCharts() {
+            if (wheelChart) {
+                try { wheelChart.destroy(); } catch (e) {}
+                wheelChart = null;
             }
-        });
+            if (hourlyChart) {
+                try { hourlyChart.destroy(); } catch (e) {}
+                hourlyChart = null;
+            }
+
+            // canvas要素自体も新規差し替えして内部バッファを完全初期化
+            const wheelWrapper = document.getElementById('wheelChartWrapper');
+            if (wheelWrapper) {
+                wheelWrapper.innerHTML = '<canvas id="wheelChart"></canvas>';
+            }
+            const hourlyWrapper = document.getElementById('hourlyChartWrapper');
+            if (hourlyWrapper) {
+                hourlyWrapper.innerHTML = '<canvas id="hourlyChart"></canvas>';
+            }
+
+            const selectedBarIdx = parseInt(document.getElementById('barTargetSelect').value, 10);
+            const datasetsConfig = [
+                { label: '回転数 (回)', yAxisID: 'y', spanGaps: false, defaultRadius: 3 },
+                { label: '平均速度 (cm/s)', yAxisID: 'y2', spanGaps: false, defaultRadius: 3 },
+                { label: '運動時間 (分)', yAxisID: 'y2', spanGaps: false, defaultRadius: 3 },
+                { label: '体重 (g)', yAxisID: 'y3', spanGaps: true, defaultRadius: 4 }
+            ].map((cfg, idx) => {
+                const isBar = (idx === selectedBarIdx);
+                return {
+                    label: cfg.label,
+                    type: isBar ? 'bar' : 'line',
+                    data: [],
+                    borderColor: metricStyles[idx].borderColor,
+                    backgroundColor: isBar ? metricStyles[idx].bgColor : 'transparent',
+                    borderWidth: isBar ? 1 : 2,
+                    yAxisID: cfg.yAxisID,
+                    tension: 0.1,
+                    order: isBar ? 2 : 1,
+                    hidden: false,
+                    spanGaps: cfg.spanGaps,
+                    pointRadius: cfg.defaultRadius,
+                    pointHoverRadius: 6
+                };
+            });
+
+            const ctx = document.getElementById('wheelChart').getContext('2d');
+            wheelChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: datasetsConfig
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    onClick: (event, elements) => {
+                        if (elements && elements.length > 0) {
+                            const index = elements[0].index;
+                            const clickedDate = wheelChart.data.labels[index];
+                            if (clickedDate) { showDateDataAndAround(clickedDate); }
+                        }
+                    },
+                    scales: {
+                        y: { type: 'linear', display: true, position: 'left', beginAtZero: true },
+                        y2: { type: 'linear', display: true, position: 'right', grid: { drawOnChartArea: false }, beginAtZero: true },
+                        y3: { type: 'linear', display: false, position: 'right', suggestedMin: 0 }
+                    }
+                }
+            });
+
+            const ctxHourly = document.getElementById('hourlyChart').getContext('2d');
+            hourlyChart = new Chart(ctxHourly, {
+                type: 'bar',
+                data: {
+                    labels: hourlyLabels,
+                    datasets: [{
+                        label: '時間帯別回転数 (回)',
+                        data: new Array(24).fill(0),
+                        backgroundColor: 'rgba(54, 162, 235, 0.5)',
+                        borderColor: 'rgb(54, 162, 235)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        }
+
+        createCharts();
 
         let isViewingSpecificDate = false;
         let currentSelectedDateStr = "";
         let activeTagFilter = "";
 
-        // 上下2箇所の日付入力欄の値を同期させるヘルパー
         function syncDateInputs(val) {
             const topInput = document.getElementById('dateFilter');
             const bottomInput = document.getElementById('dateFilterBottom');
@@ -696,7 +755,6 @@
             if (bottomInput) bottomInput.value = val || "";
         }
 
-        // ハッシュタグ一覧の自動抽出とタグクラウド描画
         function updateTagCloud(history) {
             const container = document.getElementById('tagCloudContainer');
             if (!container) return;
@@ -738,7 +796,6 @@
             });
         }
 
-        // 日記・ハッシュタグ検索の実行
         function executeDiaryTagSearch(rawQuery) {
             const query = (rawQuery || "").trim();
             const resultsEl = document.getElementById('tagSearchResults');
@@ -804,7 +861,6 @@
             executeDiaryTagSearch("");
         });
 
-        // カレンダーの選択可能範囲（min / max）を履歴データに合わせて更新（上下両方）
         function updateDateFilterBounds(history) {
             const filters = [document.getElementById('dateFilter'), document.getElementById('dateFilterBottom')];
             const todayStr = formatDateString(new Date());
@@ -824,7 +880,6 @@
             });
         }
 
-        // 日記UIの更新
         function updateDiaryUI(dateStr, diaryText) {
             const labelEl = document.getElementById('diaryTargetDateLabel');
             const inputEl = document.getElementById('diaryInput');
@@ -925,7 +980,6 @@
             updateLatestAccumulatedAndRecordsDisplay(history, normalizedTarget);
         }
 
-        // 表示日数変更時のイベント
         displayDaysSelect.addEventListener('change', () => {
             localStorage.setItem('wheelDisplayDaysLimit', displayDaysSelect.value);
             if (isViewingSpecificDate && dateFilter.value) {
@@ -935,7 +989,6 @@
             }
         });
 
-        // 累計回転数（最新値）と、選択日付時点での最高記録の表示更新
         function updateLatestAccumulatedAndRecordsDisplay(history, targetDateStr) {
             let latestAccRpm = undefined;
             let latestDiameter = undefined;
@@ -1041,8 +1094,9 @@
             }
         }
 
-        // 全体推移グラフ描画（選択中の日付をオレンジ色の棒＆大きいポイントでハイライト）
         function updateChartWithData(dataList, highlightDateStr = null) {
+            if (!wheelChart) createCharts();
+
             wheelChart.data.labels = [];
             wheelChart.data.datasets.forEach(ds => ds.data = []);
 
@@ -1079,7 +1133,7 @@
                 }
             });
 
-            wheelChart.update();
+            wheelChart.update('none');
 
             const dateRangeEl = document.getElementById('displayDateRange');
             if (dateRangeEl) {
@@ -1094,6 +1148,8 @@
         }
 
         function updateStatsAndHourly(record) {
+            if (!hourlyChart) createCharts();
+
             const displayDateStr = normalizeDateStr(record.time);
             document.getElementById('displayDate').textContent = displayDateStr;
             document.getElementById('jumpNavBox').style.display = 'none';
@@ -1131,7 +1187,7 @@
             let hourlyDurData = record.hourlyDur || new Array(24).fill(0);
             
             hourlyChart.data.datasets[0].data = hourlyData;
-            hourlyChart.update();
+            hourlyChart.update('none');
 
             let breakdownHTML = "<b style='display:block; margin-bottom:6px;'>【時刻別 回転数・運動時間】</b>";
             let hasDetail = false;
@@ -1154,6 +1210,8 @@
         }
 
         function clearStatsAndHourly(dateStr, history = [], rawTargetDate = null) {
+            if (!hourlyChart) createCharts();
+
             document.getElementById('displayDate').textContent = dateStr;
             document.getElementById('displayWeight').textContent = "--";
             document.getElementById('displayTimeRange').textContent = "--:-- ～ --:--";
@@ -1204,7 +1262,7 @@
                 document.getElementById('hourlyTitle').textContent = `【24時間分布】`;
             }
             hourlyChart.data.datasets[0].data = new Array(24).fill(0);
-            hourlyChart.update();
+            hourlyChart.update('none');
         }
 
         renderRecentData(getDisplayLimit());
@@ -1350,7 +1408,6 @@
             }
         }
 
-        // --- 内部パース用関数 ---
         function parseBodyCols(bCols) {
             let hArr = [];
             let dArr = [];
@@ -1377,7 +1434,6 @@
             return { hArr, dArr, wVal };
         }
 
-        // CSVデータのパースと保存（末尾の日記列・最高記録4項目に対応）
         function processCSV(csvLine, targetDeviceKey = null, isBulkImport = false, hasDiaryCol = false) {
             let values = csvLine.split(',');
             if (values.length < 5) return; 
@@ -1393,7 +1449,6 @@
             const speedValue = parseFloat(values[2]);
             const timeValue = parseFloat(values[3]);
 
-            // 最後尾に最高記録4項目（yyyy-mm-dd,最高回転数,yyyy-mm-dd,最高平均速度）が付いているか判定
             let maxRpmDateVal = "";
             let maxRpmVal = undefined;
             let maxSpeedDateVal = "";
@@ -1534,7 +1589,6 @@
             }
         }
 
-        // 体重の保存
         document.getElementById('saveWeightBtn').addEventListener('click', () => {
             const weightVal = parseFloat(document.getElementById('weightInput').value);
             if (isNaN(weightVal)) { alert("有効な体重の数値を入力してください。"); return; }
@@ -1554,7 +1608,6 @@
             showDateDataAndAround(targetDateStr);
         });
 
-        // 日記・メモの保存
         document.getElementById('saveDiaryBtn').addEventListener('click', () => {
             const diaryText = document.getElementById('diaryInput').value.trim();
             let targetDateStr = normalizeDateStr(document.getElementById('dateFilter').value) || currentSelectedDateStr;
@@ -1577,7 +1630,6 @@
             document.getElementById('diarySavedStatus').textContent = `✓ ${targetDateStr} の日記を保存しました`;
         });
 
-        // 共通CSVインポート処理ロジック
         function executeBulkCsvImport(text) {
             text = text.replace(/\t/g, ',');
             const lines = text.split(/\r\n|\n/);
@@ -1633,12 +1685,7 @@
                 importedCount++;
             }
             updateDeviceSelectOptions(getCurrentDeviceKey());
-            renderRecentData(getDisplayLimit());
-            
-            setTimeout(() => {
-                wheelChart.resize();
-                hourlyChart.resize();
-            }, 100);
+            rebuildAndRedrawAll();
 
             return importedCount;
         }
@@ -1675,20 +1722,8 @@
             document.getElementById('importModal').style.display = 'none';
         });
 
-        document.getElementById('barTargetSelect').addEventListener('change', (e) => {
-            const selectedIndex = parseInt(e.target.value);
-            wheelChart.data.datasets.forEach((ds, index) => {
-                if (index === selectedIndex) {
-                    ds.type = 'bar'; ds.borderWidth = 1; ds.order = 2;
-                } else {
-                    ds.type = 'line'; ds.backgroundColor = 'transparent'; ds.borderColor = metricStyles[index].borderColor; ds.borderWidth = 2; ds.tension = 0.1; ds.order = 1;
-                }
-            });
-            if (isViewingSpecificDate && dateFilter.value) {
-                renderDataAroundDate(dateFilter.value, getDisplayLimit());
-            } else {
-                renderRecentData(getDisplayLimit());
-            }
+        document.getElementById('barTargetSelect').addEventListener('change', () => {
+            rebuildAndRedrawAll();
         });
 
         const dateFilter = document.getElementById('dateFilter');
@@ -1770,7 +1805,6 @@
             URL.revokeObjectURL(link.href);
         });
 
-        // 選択個体エクスポート（新フォーマット＋最高記録＋日記対応）
         document.getElementById('downloadCsvBtn').addEventListener('click', () => {
             let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
             if (history.length === 0) { alert("保存するデータがありません。"); return; }
@@ -1815,7 +1849,6 @@
             showCsvModal(csvContent, filename);
         });
 
-        // 全個体エクスポート（新フォーマット＋最高記録＋日記対応）
         document.getElementById('downloadAllCsvBtn').addEventListener('click', () => {
             const validOptions = Array.from(document.getElementById('deviceSelect').options).map(opt => opt.value);
             const map = getDeviceNamesMap();
@@ -1869,7 +1902,6 @@
             showCsvModal(csvContent, filename);
         });
 
-        // データ全消去
         document.getElementById('clearBtn').addEventListener('click', () => {
             const currentName = getCurrentDeviceKey();
             const map = getDeviceNamesMap();
@@ -1905,47 +1937,43 @@
             }
         });
 
-        // --- Android Chrome スリープ・タブ凍結復帰時のグラフ縮小・消失防止 ---
-        function forceRestoreCharts() {
+        // --- Android Chrome スリープ・バックグラウンド復帰時のミニチュア縮小完全防止 ---
+        function rebuildAndRedrawAll() {
             if (document.visibilityState !== 'visible') return;
-
-            const targets = [
-                typeof wheelChart !== 'undefined' ? wheelChart : null,
-                typeof hourlyChart !== 'undefined' ? hourlyChart : null
-            ];
-
-            targets.forEach(chart => {
-                if (!chart || !chart.canvas) return;
-                chart.canvas.style.width = '100%';
-                chart.canvas.style.height = '100%';
-                chart.resize();
-                chart.update('none');
-            });
-        }
-
-        // 1. 親コンテナのサイズ変化を常時監視
-        if (typeof ResizeObserver !== 'undefined') {
-            const chartObserver = new ResizeObserver(() => {
-                forceRestoreCharts();
-            });
-            const wheelWrapper = document.querySelector('.chart-container-wrapper');
-            const hourlyCanvas = document.getElementById('hourlyChart');
-            if (wheelWrapper) chartObserver.observe(wheelWrapper);
-            if (hourlyCanvas && hourlyCanvas.parentElement) {
-                chartObserver.observe(hourlyCanvas.parentElement);
+            createCharts();
+            if (isViewingSpecificDate && currentSelectedDateStr) {
+                renderDataAroundDate(currentSelectedDateStr, getDisplayLimit());
+            } else {
+                renderRecentData(getDisplayLimit());
             }
         }
 
-        // 2. Android Chrome特有のページ凍結解除(resume)・タブ表示・画面回転を検知し段階的に再描画
-        ['visibilitychange', 'resume', 'pageshow', 'focus', 'resize'].forEach(evtName => {
+        // 1. 親枠の幅と canvas の実描画幅が食い違った（ミニチュア化した）場合に自動検出して再生成
+        setInterval(() => {
+            if (document.visibilityState !== 'visible') return;
+            const wrapper = document.getElementById('wheelChartWrapper');
+            const canvas = document.getElementById('wheelChart');
+            if (wrapper && canvas) {
+                const expectedCssW = wrapper.clientWidth;
+                const dpr = window.devicePixelRatio || 1;
+                // 実描画幅(canvas.width)が「親枠の幅 × DPR」の半分以下になっていたら破損とみなす
+                if (expectedCssW > 100 && canvas.width < (expectedCssW * dpr * 0.6)) {
+                    rebuildAndRedrawAll();
+                }
+            }
+        }, 1200);
+
+        // 2. 画面復帰・タブ表示・凍結解除イベントでグラフを完全再生成
+        ['visibilitychange', 'resume', 'pageshow'].forEach(evtName => {
             window.addEventListener(evtName, () => {
-                setTimeout(forceRestoreCharts, 100);
-                setTimeout(forceRestoreCharts, 400);
-                setTimeout(forceRestoreCharts, 900);
+                if (document.visibilityState === 'visible') {
+                    setTimeout(rebuildAndRedrawAll, 250);
+                }
             });
             document.addEventListener(evtName, () => {
-                setTimeout(forceRestoreCharts, 100);
-                setTimeout(forceRestoreCharts, 400);
+                if (document.visibilityState === 'visible') {
+                    setTimeout(rebuildAndRedrawAll, 250);
+                }
             });
         });
     </script>
