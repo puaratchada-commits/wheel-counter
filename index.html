@@ -39,6 +39,7 @@
         .weight-box { background: #f1f8e9; padding: 8px 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #c8e6c9; }
         .import-box { background: #fff3e0; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #ffe0b2; text-align: center; }
         .date-controls { margin: 14px auto; max-width: 650px; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; }
+        .date-controls-inline { margin: 12px 0 6px 0; padding: 8px 4px; background: #f1f8fe; border: 1px solid #bbdefb; border-radius: 6px; }
 
         /* スマホ画面（600px以下）用のコンパクト調整 */
         @media screen and (max-width: 600px) {
@@ -67,6 +68,9 @@
                 margin: 10px auto;
                 gap: 3px;
                 flex-wrap: nowrap;
+            }
+            .date-controls-inline {
+                margin: 10px 0 4px 0;
             }
             .date-controls button {
                 padding: 6px 7px;
@@ -415,14 +419,14 @@
             <!-- 検索ヒット結果リスト -->
             <div id="tagSearchResults" class="tag-results-list"></div>
         </div>
-            <!-- 日付操作コントロール（カレンダー選択で即座に反映） -->
-        
-    <div class="date-controls">
-        <button id="prevDayBtn">◀ 前日</button>
-        <input type="date" id="dateFilter">
-        <button id="nextDayBtn">翌日 ▶</button>
-        <button id="resetBtn">最新に戻る</button>
-    </div>
+
+        <!-- 日付指定コントロール（メモ・ハッシュタグセクション直下） -->
+        <div class="date-controls date-controls-inline">
+            <button id="prevDayBtnBottom" type="button">◀ 前日</button>
+            <input type="date" id="dateFilterBottom">
+            <button id="nextDayBtnBottom" type="button">翌日 ▶</button>
+            <button id="resetBtnBottom" type="button">最新に戻る</button>
+        </div>
         
         <!-- 時刻別詳細（回転数＆運動時間）表示エリア -->
         <div id="hourlyBreakdown" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #ccc; font-size: 13.5px; color: #444; text-align: left; line-height: 1.6;">
@@ -684,6 +688,14 @@
         let currentSelectedDateStr = "";
         let activeTagFilter = "";
 
+        // 上下2箇所の日付入力欄の値を同期させるヘルパー
+        function syncDateInputs(val) {
+            const topInput = document.getElementById('dateFilter');
+            const bottomInput = document.getElementById('dateFilterBottom');
+            if (topInput) topInput.value = val || "";
+            if (bottomInput) bottomInput.value = val || "";
+        }
+
         // ハッシュタグ一覧の自動抽出とタグクラウド描画
         function updateTagCloud(history) {
             const container = document.getElementById('tagCloudContainer');
@@ -792,22 +804,24 @@
             executeDiaryTagSearch("");
         });
 
-        // カレンダーの選択可能範囲（min / max）を履歴データに合わせて更新
+        // カレンダーの選択可能範囲（min / max）を履歴データに合わせて更新（上下両方）
         function updateDateFilterBounds(history) {
-            const dateFilter = document.getElementById('dateFilter');
-            if (!dateFilter) return;
+            const filters = [document.getElementById('dateFilter'), document.getElementById('dateFilterBottom')];
             const todayStr = formatDateString(new Date());
 
-            if (history && history.length > 0) {
-                const minDate = normalizeDateStr(history[0].time);
-                const latestHistoryDate = normalizeDateStr(history[history.length - 1].time);
-                const maxDate = latestHistoryDate > todayStr ? latestHistoryDate : todayStr;
-                dateFilter.min = minDate;
-                dateFilter.max = maxDate;
-            } else {
-                dateFilter.removeAttribute('min');
-                dateFilter.max = todayStr;
-            }
+            filters.forEach(df => {
+                if (!df) return;
+                if (history && history.length > 0) {
+                    const minDate = normalizeDateStr(history[0].time);
+                    const latestHistoryDate = normalizeDateStr(history[history.length - 1].time);
+                    const maxDate = latestHistoryDate > todayStr ? latestHistoryDate : todayStr;
+                    df.min = minDate;
+                    df.max = maxDate;
+                } else {
+                    df.removeAttribute('min');
+                    df.max = todayStr;
+                }
+            });
         }
 
         // 日記UIの更新
@@ -851,14 +865,14 @@
                 currentSelectedDateStr = latestDateStr;
                 updateChartWithData(recentData, latestDateStr);
                 updateStatsAndHourly(latest);
-                document.getElementById('dateFilter').value = latestDateStr;
+                syncDateInputs(latestDateStr);
                 updateLatestAccumulatedAndRecordsDisplay(history, latestDateStr);
             } else {
                 const todayStr = formatDateString(new Date());
                 currentSelectedDateStr = todayStr;
                 updateChartWithData([], null);
                 clearStatsAndHourly("--", []);
-                document.getElementById('dateFilter').value = "";
+                syncDateInputs("");
                 updateDiaryUI(todayStr, "");
                 updateLatestAccumulatedAndRecordsDisplay(history, null);
             }
@@ -1678,9 +1692,11 @@
         });
 
         const dateFilter = document.getElementById('dateFilter');
+        const dateFilterBottom = document.getElementById('dateFilterBottom');
+
         function showDateDataAndAround(targetDateStr) {
             const normDate = normalizeDateStr(targetDateStr);
-            dateFilter.value = normDate;
+            syncDateInputs(normDate);
             renderDataAroundDate(normDate, getDisplayLimit());
         }
         dateFilter.addEventListener('change', () => {
@@ -1688,8 +1704,13 @@
                 showDateDataAndAround(dateFilter.value);
             }
         });
+        dateFilterBottom.addEventListener('change', () => {
+            if (dateFilterBottom.value) {
+                showDateDataAndAround(dateFilterBottom.value);
+            }
+        });
         function shiftDate(days) {
-            let baseDateStr = dateFilter.value;
+            let baseDateStr = dateFilter.value || dateFilterBottom.value;
             if (!baseDateStr) {
                 const displayDateEl = document.getElementById('displayDate');
                 if (displayDateEl && displayDateEl.textContent && displayDateEl.textContent !== '--') { baseDateStr = displayDateEl.textContent; }
@@ -1706,6 +1727,10 @@
         document.getElementById('prevDayBtn').addEventListener('click', () => shiftDate(-1));
         document.getElementById('nextDayBtn').addEventListener('click', () => shiftDate(1));
         document.getElementById('resetBtn').addEventListener('click', () => { renderRecentData(getDisplayLimit()); });
+
+        document.getElementById('prevDayBtnBottom').addEventListener('click', () => shiftDate(-1));
+        document.getElementById('nextDayBtnBottom').addEventListener('click', () => shiftDate(1));
+        document.getElementById('resetBtnBottom').addEventListener('click', () => { renderRecentData(getDisplayLimit()); });
 
         let currentCsvString = "";
         let currentCsvFilename = "data.csv";
