@@ -647,7 +647,6 @@
         let wheelChart = null;
         let hourlyChart = null;
 
-        // Chart.js インスタンスの生成・再生成（Android ChromeのDPR・サイズ破損からの完全復旧用）
         function createCharts() {
             if (wheelChart) {
                 try { wheelChart.destroy(); } catch (e) {}
@@ -658,7 +657,6 @@
                 hourlyChart = null;
             }
 
-            // canvas要素自体も新規差し替えして内部バッファを完全初期化
             const wheelWrapper = document.getElementById('wheelChartWrapper');
             if (wheelWrapper) {
                 wheelWrapper.innerHTML = '<canvas id="wheelChart"></canvas>';
@@ -1948,7 +1946,6 @@
             }
         }
 
-        // 1. 親枠の幅と canvas の実描画幅が食い違った（ミニチュア化した）場合に自動検出して再生成
         setInterval(() => {
             if (document.visibilityState !== 'visible') return;
             const wrapper = document.getElementById('wheelChartWrapper');
@@ -1956,14 +1953,12 @@
             if (wrapper && canvas) {
                 const expectedCssW = wrapper.clientWidth;
                 const dpr = window.devicePixelRatio || 1;
-                // 実描画幅(canvas.width)が「親枠の幅 × DPR」の半分以下になっていたら破損とみなす
                 if (expectedCssW > 100 && canvas.width < (expectedCssW * dpr * 0.6)) {
                     rebuildAndRedrawAll();
                 }
             }
         }, 1200);
 
-        // 2. 画面復帰・タブ表示・凍結解除イベントでグラフを完全再生成
         ['visibilitychange', 'resume', 'pageshow'].forEach(evtName => {
             window.addEventListener(evtName, () => {
                 if (document.visibilityState === 'visible') {
@@ -1975,6 +1970,34 @@
                     setTimeout(rebuildAndRedrawAll, 250);
                 }
             });
+        });
+
+        // --- 右クリック・ソース表示・開発者ツールショートカットの抑止 ---
+        document.addEventListener('contextmenu', (e) => {
+            const tag = e.target ? e.target.tagName : '';
+            // 日記・CSV貼り付け・体重などの入力欄ではコピー＆ペーストできるよう許可
+            if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+            e.preventDefault();
+        });
+
+        document.addEventListener('keydown', (e) => {
+            const key = (e.key || '').toUpperCase();
+            // F12
+            if (e.key === 'F12' || e.keyCode === 123) {
+                e.preventDefault();
+                return false;
+            }
+            // Ctrl+U / Cmd+U (ソース表示)
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key === 'U') {
+                e.preventDefault();
+                return false;
+            }
+            // Ctrl+Shift+I / J / C または Cmd+Option+I / J / C / U (開発者ツール)
+            if ((e.ctrlKey && e.shiftKey && (key === 'I' || key === 'J' || key === 'C')) ||
+                (e.metaKey && e.altKey && (key === 'I' || key === 'J' || key === 'C' || key === 'U'))) {
+                e.preventDefault();
+                return false;
+            }
         });
     </script>
 </body>
