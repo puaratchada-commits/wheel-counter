@@ -594,6 +594,18 @@
             return map[deviceKey] || "";
         }
 
+        function setDeviceBirthday(deviceKey, birthDateStr) {
+            if (!deviceKey) return;
+            const norm = normalizeDateStr(birthDateStr);
+            const map = getBirthdaysMap();
+            if (norm) {
+                map[deviceKey] = norm;
+            } else {
+                delete map[deviceKey];
+            }
+            localStorage.setItem('wheelDeviceBirthdaysMap', JSON.stringify(map));
+        }
+
         function calculateAgeText(birthDateStr, targetDateStr) {
             const bDate = parseDateString(birthDateStr);
             const tDate = parseDateString(targetDateStr);
@@ -609,7 +621,6 @@
 
             if (days < 0) {
                 months -= 1;
-                // 対象月の前月の日数を取得
                 const prevMonthLastDay = new Date(tDate.getFullYear(), tDate.getMonth(), 0).getDate();
                 days += prevMonthLastDay;
             }
@@ -644,19 +655,15 @@
         document.getElementById('saveBirthdayBtn').addEventListener('click', () => {
             const bdayVal = normalizeDateStr(document.getElementById('birthdayInput').value);
             const currentKey = getCurrentDeviceKey();
-            const map = getBirthdaysMap();
+
+            setDeviceBirthday(currentKey, bdayVal);
+            updateBirthdayAndAgeUI(currentSelectedDateStr);
 
             if (!bdayVal) {
-                delete map[currentKey];
-                localStorage.setItem('wheelDeviceBirthdaysMap', JSON.stringify(map));
-                updateBirthdayAndAgeUI(currentSelectedDateStr);
                 alert("誕生年月日をクリアしました。");
                 return;
             }
 
-            map[currentKey] = bdayVal;
-            localStorage.setItem('wheelDeviceBirthdaysMap', JSON.stringify(map));
-            updateBirthdayAndAgeUI(currentSelectedDateStr);
             const todayAge = calculateAgeText(bdayVal, formatDateString(new Date()));
             alert(`誕生年月日（${bdayVal}）を保存しました！\n現在の年齢: ${todayAge}`);
         });
@@ -1527,9 +1534,15 @@
             return { hArr, dArr, wVal };
         }
 
-        function processCSV(csvLine, targetDeviceKey = null, isBulkImport = false, hasDiaryCol = false) {
+        function processCSV(csvLine, targetDeviceKey = null, isBulkImport = false, hasDiaryCol = false, hasBirthdayCol = false) {
             let values = csvLine.split(',');
             if (values.length < 5) return; 
+
+            let birthdayVal = undefined;
+            if (hasBirthdayCol && values.length >= 16) {
+                birthdayVal = normalizeDateStr(values[values.length - 1]);
+                values = values.slice(0, values.length - 1);
+            }
 
             let diaryVal = undefined;
             if (hasDiaryCol && values.length >= 15) {
@@ -1626,6 +1639,11 @@
 
             const currentTargetKey = targetDeviceKey || getCurrentDeviceKey();
             const storageKey = `wheelData_${currentTargetKey}`;
+
+            // CSVに誕生年月日が含まれていれば個体設定に反映
+            if (birthdayVal) {
+                setDeviceBirthday(currentTargetKey, birthdayVal);
+            }
 
             let history = JSON.parse(localStorage.getItem(storageKey)) || [];
             const existingIndex = history.findIndex(item => normalizeDateStr(item.time) === dateValue);
@@ -1728,10 +1746,16 @@
             const lines = text.split(/\r\n|\n/);
             if (lines.length === 0) return 0;
             
-            const headerCols = lines[0].split(',');
+            const headerCols = lines[0].split(',').map(c => c.trim());
             const hasBleAndName = headerCols.length > 1 && headerCols[0].includes("Bluetooth") && headerCols[1].includes("個体名");
             const hasOnlyDeviceCol = !hasBleAndName && (headerCols[0].includes("個体名") || headerCols[0].includes("デバイス"));
-            const hasDiaryCol = headerCols[headerCols.length - 1] && (headerCols[headerCols.length - 1].includes("日記") || headerCols[headerCols.length - 1].includes("メモ"));
+            
+            const lastCol = headerCols[headerCols.length - 1] || "";
+            const secondLastCol = headerCols[headerCols.length - 2] || "";
+            const hasBirthdayCol = lastCol.includes("誕生");
+            const hasDiaryCol = hasBirthdayCol
+                ? (secondLastCol.includes("日記") || secondLastCol.includes("メモ"))
+                : (lastCol.includes("日記") || lastCol.includes("メモ"));
             
             const isHeader = lines[0].includes("日付") || lines[0].includes("回転数") || lines[0].includes("Bluetooth");
             const startIndex = isHeader ? 1 : 0; 
@@ -1774,7 +1798,7 @@
                         localStorage.setItem('wheelDeviceNamesMap', JSON.stringify(map));
                     }
                 }
-                processCSV(line, targetDevice, true, hasDiaryCol);
+                processCSV(line, targetDevice, true, hasDiaryCol, hasBirthdayCol);
                 importedCount++;
             }
             updateDeviceSelectOptions(getCurrentDeviceKey());
@@ -1905,11 +1929,12 @@
 
             let csvContent = "Bluetooth名,個体名(表示名),日付,回転数(回),平均速度(cm/s),運動時間(分),体重(g)";
             hLabelsShort.forEach(l => { csvContent += `,${l},${l}運動(秒)`; });
-            csvContent += ",開始時,開始分,終了時,終了分,直径(cm),累計回転数(回),最高回転数記録日,最高回転数(回),最高平均速度記録日,最高平均速度(cm/s),日記メモ\r\n";
+            csvContent += ",開始時,開始分,終了時,終了分,直径(cm),累計回転数(回),最高回転数記録日,最高回転数(回),最高平均速度記録日,最高平均速度(cm/s),日記メモ,誕生年月日\r\n";
             
             const currentDevKey = getCurrentDeviceKey();
             const map = getDeviceNamesMap();
             const customName = map[currentDevKey] || currentDevKey;
+            const birthdayStr = getDeviceBirthday(currentDevKey);
 
             history.forEach(item => {
                 const w = item.weight !== undefined && item.weight !== null ? item.weight : "";
@@ -1932,7 +1957,7 @@
                 const maxSpeedStr = item.maxSpeed !== undefined && item.maxSpeed !== null ? item.maxSpeed : 0;
                 const diaryStr = sanitizeDiaryForCsv(item.diary);
 
-                csvContent += `${currentDevKey},${customName},${normalizeDateStr(item.time)},${item.rpm || 0},${item.speed || 0},${item.duration || 0},${w}${hourlyStr},${timeCols.join(',')},${diameterStr},${accRpmStr},${maxRpmDateStr},${maxRpmStr},${maxSpeedDateStr},${maxSpeedStr},${diaryStr}\r\n`;
+                csvContent += `${currentDevKey},${customName},${normalizeDateStr(item.time)},${item.rpm || 0},${item.speed || 0},${item.duration || 0},${w}${hourlyStr},${timeCols.join(',')},${diameterStr},${accRpmStr},${maxRpmDateStr},${maxRpmStr},${maxSpeedDateStr},${maxSpeedStr},${diaryStr},${birthdayStr}\r\n`;
             });
 
             const today = formatDateString(new Date());
@@ -1945,11 +1970,19 @@
         document.getElementById('downloadAllCsvBtn').addEventListener('click', () => {
             const validOptions = Array.from(document.getElementById('deviceSelect').options).map(opt => opt.value);
             const map = getDeviceNamesMap();
+            const bdayMap = getBirthdaysMap();
             let allHistory = [];
 
             validOptions.forEach(devKey => {
                 const history = JSON.parse(localStorage.getItem(`wheelData_${devKey}`)) || [];
-                history.forEach(item => { allHistory.push({ ...item, devKey: devKey, customName: map[devKey] || devKey }); });
+                history.forEach(item => {
+                    allHistory.push({
+                        ...item,
+                        devKey: devKey,
+                        customName: map[devKey] || devKey,
+                        birthday: bdayMap[devKey] || ""
+                    });
+                });
             });
 
             if (allHistory.length === 0) { alert("保存するデータがありません。"); return; }
@@ -1963,7 +1996,7 @@
 
             let csvContent = "Bluetooth名,個体名(表示名),日付,回転数(回),平均速度(cm/s),運動時間(分),体重(g)";
             hLabelsShort.forEach(l => { csvContent += `,${l},${l}運動(秒)`; });
-            csvContent += ",開始時,開始分,終了時,終了分,直径(cm),累計回転数(回),最高回転数記録日,最高回転数(回),最高平均速度記録日,最高平均速度(cm/s),日記メモ\r\n";
+            csvContent += ",開始時,開始分,終了時,終了分,直径(cm),累計回転数(回),最高回転数記録日,最高回転数(回),最高平均速度記録日,最高平均速度(cm/s),日記メモ,誕生年月日\r\n";
 
             allHistory.forEach(item => {
                 const w = item.weight !== undefined && item.weight !== null ? item.weight : "";
@@ -1986,7 +2019,7 @@
                 const maxSpeedStr = item.maxSpeed !== undefined && item.maxSpeed !== null ? item.maxSpeed : 0;
                 const diaryStr = sanitizeDiaryForCsv(item.diary);
 
-                csvContent += `${item.devKey},${item.customName},${normalizeDateStr(item.time)},${item.rpm || 0},${item.speed || 0},${item.duration || 0},${w}${hourlyStr},${timeCols.join(',')},${diameterStr},${accRpmStr},${maxRpmDateStr},${maxRpmStr},${maxSpeedDateStr},${maxSpeedStr},${diaryStr}\r\n`;
+                csvContent += `${item.devKey},${item.customName},${normalizeDateStr(item.time)},${item.rpm || 0},${item.speed || 0},${item.duration || 0},${w}${hourlyStr},${timeCols.join(',')},${diameterStr},${accRpmStr},${maxRpmDateStr},${maxRpmStr},${maxSpeedDateStr},${maxSpeedStr},${diaryStr},${item.birthday}\r\n`;
             });
 
             const today = formatDateString(new Date());
@@ -2023,6 +2056,8 @@
                 if (mapChanged) {
                     localStorage.setItem('wheelDeviceNamesMap', JSON.stringify(map));
                 }
+
+                setDeviceBirthday(currentName, "");
 
                 updateDeviceSelectOptions();
                 renderRecentData(getDisplayLimit());
