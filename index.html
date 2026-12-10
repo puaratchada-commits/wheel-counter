@@ -48,9 +48,18 @@
         #statsContainer { margin-top: 15px; font-size: 15px; background-color: #f9f9f9; padding: 12px 18px; border-radius: 8px; display: inline-block; text-align: left; border: 1px solid #e0e0e0; line-height: 1.8; width: 100%; max-width: 610px; box-sizing: border-box; }
         .device-box { background: #e3f2fd; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #90caf9; }
         .birthday-row { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #90caf9; font-size: 14px; }
-        .manual-edit-group { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-        .weight-box { background: #f1f8e9; padding: 8px 12px; border-radius: 8px; display: inline-block; border: 1px solid #c8e6c9; }
-        .rpm-edit-box { background: #e0f7fa; padding: 8px 12px; border-radius: 8px; display: inline-block; border: 1px solid #80deea; }
+        .weight-box { background: #f1f8e9; padding: 8px 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #c8e6c9; }
+        .rpm-edit-box {
+            width: 100%;
+            max-width: 610px;
+            margin: 12px auto 20px auto;
+            background: #e0f7fa;
+            padding: 10px 14px;
+            border-radius: 8px;
+            border: 1px solid #80deea;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
         .import-box { background: #fff3e0; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #ffe0b2; text-align: center; }
         .date-controls { margin: 14px auto; max-width: 650px; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; }
         .date-controls-inline { margin: 12px 0 6px 0; padding: 8px 4px; background: #f1f8fe; border: 1px solid #bbdefb; border-radius: 6px; }
@@ -70,8 +79,8 @@
             }
             #deviceSelect { font-size: 14px !important; padding: 6px 8px; }
             .birthday-row { font-size: 12.5px; }
-            .manual-edit-group { gap: 4px; margin-bottom: 6px; }
-            .weight-box, .rpm-edit-box { padding: 6px 8px; font-size: 12.5px; }
+            .weight-box { padding: 6px 8px; font-size: 12.5px; }
+            .rpm-edit-box { padding: 8px 10px; font-size: 12.5px; }
             
             .chart-options-row {
                 font-size: 12px;
@@ -255,7 +264,7 @@
         .record-box {
             width: 100%;
             max-width: 610px;
-            margin: 12px auto 20px auto;
+            margin: 12px auto 12px auto;
             background: #fce4ec;
             padding: 12px 16px;
             border-radius: 8px;
@@ -344,18 +353,11 @@
         <button id="clearBtn" style="color: red;">データ全消去</button>
     </div>
 
-    <!-- 体重・回転数 手動入力コントロール -->
-    <div class="manual-edit-group">
-        <div class="weight-box">
-            <label for="weightInput">選択日の体重 (g): </label>
-            <input type="number" id="weightInput" step="0.1" placeholder="例: 180" style="width: 85px;">
-            <button id="saveWeightBtn" type="button">体重を保存</button>
-        </div>
-        <div class="rpm-edit-box">
-            <label for="rpmEditInput">選択日の回転数 (回): </label>
-            <input type="number" id="rpmEditInput" step="1" min="0" placeholder="例: 5000" style="width: 95px;">
-            <button id="saveRpmBtn" type="button" style="background-color: #fff; border: 1px solid #26c6da; color: #006064; font-weight: bold;">回転数を保存</button>
-        </div>
+    <!-- 体重手動入力コントロール -->
+    <div class="weight-box">
+        <label for="weightInput">選択日の体重 (g): </label>
+        <input type="number" id="weightInput" step="0.1" placeholder="例: 180" style="width: 85px;">
+        <button id="saveWeightBtn" type="button">体重を保存</button>
     </div>
 
     <!-- 全体推移グラフ -->
@@ -477,11 +479,18 @@
         <b>【本体累計記録】</b> 累計回転数: <span id="displayAccumulatedRpm" style="font-weight: bold; color: #d32f2f;">-- 回</span>
     </div>
 
-    <!-- 最下段: 選択日時点の最高記録表示エリア -->
+    <!-- 選択日時点の最高記録表示エリア -->
     <div id="recordContainer" class="record-box">
         <b class="title" id="recordTitle">【最高記録】</b>
         最高回転数（1日）: <span id="displayMaxRpmRecord" style="font-weight: bold; color: #ad1457;">記録なし</span><br>
         最高平均速度（1日）: <span id="displayMaxSpeedRecord" style="font-weight: bold; color: #ad1457;">記録なし</span>
+    </div>
+
+    <!-- 最下段: 回転数の手動編集ボックス -->
+    <div class="rpm-edit-box">
+        <label for="rpmEditInput"><b>【回転数の手動修正】</b> 選択日の回転数 (回): </label>
+        <input type="number" id="rpmEditInput" step="1" min="0" placeholder="例: 5000" style="width: 95px;">
+        <button id="saveRpmBtn" type="button" style="background-color: #fff; border: 1px solid #26c6da; color: #006064; font-weight: bold;">回転数を保存</button>
     </div>
 
     <!-- CSV出力用 モーダル -->
@@ -1759,7 +1768,6 @@
             let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
             history.sort((a, b) => new Date(a.time) - new Date(b.time));
 
-            // 既存の履歴から直近の直径（diameter）を引き継ぐ（走行距離計算用）
             let latestDiameter = undefined;
             for (let i = history.length - 1; i >= 0; i--) {
                 if (history[i].diameter !== undefined && history[i].diameter > 0) {
