@@ -48,7 +48,9 @@
         #statsContainer { margin-top: 15px; font-size: 15px; background-color: #f9f9f9; padding: 12px 18px; border-radius: 8px; display: inline-block; text-align: left; border: 1px solid #e0e0e0; line-height: 1.8; width: 100%; max-width: 610px; box-sizing: border-box; }
         .device-box { background: #e3f2fd; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #90caf9; }
         .birthday-row { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #90caf9; font-size: 14px; }
-        .weight-box { background: #f1f8e9; padding: 8px 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #c8e6c9; }
+        .manual-edit-group { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+        .weight-box { background: #f1f8e9; padding: 8px 12px; border-radius: 8px; display: inline-block; border: 1px solid #c8e6c9; }
+        .rpm-edit-box { background: #e0f7fa; padding: 8px 12px; border-radius: 8px; display: inline-block; border: 1px solid #80deea; }
         .import-box { background: #fff3e0; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #ffe0b2; text-align: center; }
         .date-controls { margin: 14px auto; max-width: 650px; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; }
         .date-controls-inline { margin: 12px 0 6px 0; padding: 8px 4px; background: #f1f8fe; border: 1px solid #bbdefb; border-radius: 6px; }
@@ -68,6 +70,8 @@
             }
             #deviceSelect { font-size: 14px !important; padding: 6px 8px; }
             .birthday-row { font-size: 12.5px; }
+            .manual-edit-group { gap: 4px; margin-bottom: 6px; }
+            .weight-box, .rpm-edit-box { padding: 6px 8px; font-size: 12.5px; }
             
             .chart-options-row {
                 font-size: 12px;
@@ -340,11 +344,18 @@
         <button id="clearBtn" style="color: red;">データ全消去</button>
     </div>
 
-    <!-- 体重手動入力コントロール -->
-    <div class="weight-box">
-        <label for="weightInput">選択日の体重 (g): </label>
-        <input type="number" id="weightInput" step="0.1" placeholder="例: 180" style="width: 90px;">
-        <button id="saveWeightBtn">体重を保存</button>
+    <!-- 体重・回転数 手動入力コントロール -->
+    <div class="manual-edit-group">
+        <div class="weight-box">
+            <label for="weightInput">選択日の体重 (g): </label>
+            <input type="number" id="weightInput" step="0.1" placeholder="例: 180" style="width: 85px;">
+            <button id="saveWeightBtn" type="button">体重を保存</button>
+        </div>
+        <div class="rpm-edit-box">
+            <label for="rpmEditInput">選択日の回転数 (回): </label>
+            <input type="number" id="rpmEditInput" step="1" min="0" placeholder="例: 5000" style="width: 95px;">
+            <button id="saveRpmBtn" type="button" style="background-color: #fff; border: 1px solid #26c6da; color: #006064; font-weight: bold;">回転数を保存</button>
+        </div>
     </div>
 
     <!-- 全体推移グラフ -->
@@ -1254,6 +1265,16 @@
             document.getElementById('jumpNavBox').style.display = 'none';
             document.getElementById('displayWeight').textContent = (record.weight !== undefined && record.weight !== null) ? record.weight : "--";
             
+            const weightInputEl = document.getElementById('weightInput');
+            if (weightInputEl) {
+                weightInputEl.value = (record.weight !== undefined && record.weight !== null) ? record.weight : "";
+            }
+
+            const rpmEditInputEl = document.getElementById('rpmEditInput');
+            if (rpmEditInputEl) {
+                rpmEditInputEl.value = (record.rpm !== undefined && record.rpm !== null) ? record.rpm : "";
+            }
+            
             const timeRangeText = record.timeRange || "--:-- ～ --:--";
             document.getElementById('displayTimeRange').textContent = timeRangeText;
             document.getElementById('displayStatsTimeRange').textContent = timeRangeText;
@@ -1319,6 +1340,11 @@
             document.getElementById('avgSpeed').textContent = "--";
             document.getElementById('totalRpm').textContent = "-- 回";
             document.getElementById('hourlyBreakdown').innerHTML = "";
+
+            const weightInputEl = document.getElementById('weightInput');
+            if (weightInputEl) weightInputEl.value = "";
+            const rpmEditInputEl = document.getElementById('rpmEditInput');
+            if (rpmEditInputEl) rpmEditInputEl.value = "";
 
             const cleanDate = rawTargetDate || normalizeDateStr(dateStr);
             updateBirthdayAndAgeUI(cleanDate);
@@ -1640,7 +1666,6 @@
             const currentTargetKey = targetDeviceKey || getCurrentDeviceKey();
             const storageKey = `wheelData_${currentTargetKey}`;
 
-            // CSVに誕生年月日が含まれていれば個体設定に反映
             if (birthdayVal) {
                 setDeviceBirthday(currentTargetKey, birthdayVal);
             }
@@ -1700,6 +1725,7 @@
             }
         }
 
+        // 選択日の体重保存
         document.getElementById('saveWeightBtn').addEventListener('click', () => {
             const weightVal = parseFloat(document.getElementById('weightInput').value);
             if (isNaN(weightVal)) { alert("有効な体重の数値を入力してください。"); return; }
@@ -1716,6 +1742,54 @@
             history.sort((a, b) => new Date(a.time) - new Date(b.time));
             localStorage.setItem(getStorageKey(), JSON.stringify(history));
             alert(`[${getCurrentDeviceKey()}] ${targetDateStr} の体重 ${weightVal}g を保存しました！`);
+            showDateDataAndAround(targetDateStr);
+        });
+
+        // 選択日の回転数保存（過去やデータ抜け日のリカバリー用）
+        document.getElementById('saveRpmBtn').addEventListener('click', () => {
+            const rawVal = document.getElementById('rpmEditInput').value.trim();
+            const rpmVal = parseInt(rawVal, 10);
+            if (rawVal === "" || isNaN(rpmVal) || rpmVal < 0) {
+                alert("有効な回転数（0以上の整数）を入力してください。");
+                return;
+            }
+            let targetDateStr = normalizeDateStr(document.getElementById('dateFilter').value) || currentSelectedDateStr;
+            if (!targetDateStr) { targetDateStr = formatDateString(new Date()); }
+
+            let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
+            history.sort((a, b) => new Date(a.time) - new Date(b.time));
+
+            // 既存の履歴から直近の直径（diameter）を引き継ぐ（走行距離計算用）
+            let latestDiameter = undefined;
+            for (let i = history.length - 1; i >= 0; i--) {
+                if (history[i].diameter !== undefined && history[i].diameter > 0) {
+                    latestDiameter = history[i].diameter;
+                    break;
+                }
+            }
+
+            let existingIndex = history.findIndex(item => normalizeDateStr(item.time) === targetDateStr);
+            if (existingIndex !== -1) {
+                history[existingIndex].rpm = rpmVal;
+                if (!history[existingIndex].diameter && latestDiameter) {
+                    history[existingIndex].diameter = latestDiameter;
+                }
+            } else {
+                history.push({
+                    time: targetDateStr,
+                    rpm: rpmVal,
+                    speed: 0,
+                    duration: 0,
+                    hourly: new Array(24).fill(0),
+                    hourlyDur: new Array(24).fill(0),
+                    timeRange: "",
+                    diameter: latestDiameter,
+                    diary: ""
+                });
+            }
+            history.sort((a, b) => new Date(a.time) - new Date(b.time));
+            localStorage.setItem(getStorageKey(), JSON.stringify(history));
+            alert(`[${getCurrentDeviceKey()}] ${targetDateStr} の回転数 ${rpmVal.toLocaleString()} 回を保存しました！`);
             showDateDataAndAround(targetDateStr);
         });
 
