@@ -313,7 +313,7 @@
             <input type="date" id="birthdayInput" style="padding: 5px 8px; font-size: 13.5px;">
             <button id="saveBirthdayBtn" type="button" style="padding: 6px 10px; font-size: 13px; background-color: #fff; border: 1px solid #64b5f6; font-weight: bold; color: #0d47a1;">誕生日を保存</button>
             <div style="margin-top: 4px; color: #0d47a1; font-weight: bold;">
-                現在の年齢: <span id="currentTodayAgeDisplay" style="color: #d32f2f;">未設定</span>
+                🐹 現在の年齢: <span id="currentTodayAgeDisplay" style="color: #d32f2f;">未設定</span>
             </div>
         </div>
     </div><br>
@@ -406,7 +406,7 @@
         <b>【選択個体・日の確定データ】</b><br>
         対象個体: <span id="displayDeviceName" style="color: #d32f2f; font-weight: bold;">--</span><br>
         対象日付: <span id="displayDate" style="color: #1976d2; font-weight: bold;">--</span><br>
-        年齢（対象日時点）: <span id="displayAgeAtDate" style="color: #6a1b9a; font-weight: bold;">未設定</span><br>
+        🐹 年齢（対象日時点）: <span id="displayAgeAtDate" style="color: #6a1b9a; font-weight: bold;">未設定</span><br>
 
         <!-- データなし日の前後ジャンプ案内 -->
         <div id="jumpNavBox" class="jump-nav-box">
@@ -665,7 +665,7 @@
             }
 
             const todayAge = calculateAgeText(bdayVal, formatDateString(new Date()));
-            alert(`誕生年月日（${bdayVal}）を保存しました！\n現在の年齢: ${todayAge}`);
+            alert(`誕生年月日（${bdayVal}）を保存しました！\n🐹 現在の年齢: ${todayAge}`);
         });
 
         function getDeviceNamesMap() {
