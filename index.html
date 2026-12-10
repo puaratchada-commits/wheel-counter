@@ -47,6 +47,7 @@
 
         #statsContainer { margin-top: 15px; font-size: 15px; background-color: #f9f9f9; padding: 12px 18px; border-radius: 8px; display: inline-block; text-align: left; border: 1px solid #e0e0e0; line-height: 1.8; width: 100%; max-width: 610px; box-sizing: border-box; }
         .device-box { background: #e3f2fd; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #90caf9; }
+        .birthday-row { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #90caf9; font-size: 14px; }
         .weight-box { background: #f1f8e9; padding: 8px 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #c8e6c9; }
         .import-box { background: #fff3e0; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #ffe0b2; text-align: center; }
         .date-controls { margin: 14px auto; max-width: 650px; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; }
@@ -66,6 +67,7 @@
                 border-radius: 5px;
             }
             #deviceSelect { font-size: 14px !important; padding: 6px 8px; }
+            .birthday-row { font-size: 12.5px; }
             
             .chart-options-row {
                 font-size: 12px;
@@ -293,7 +295,7 @@
         <a href="https://docs.google.com/document/d/183YYfWNVU3yuufJS00sDoop6k_cEtjJDjdGLigiXVro/edit?usp=sharing" target="_blank" style="font-size: 14px; color: #1976d2; text-decoration: underline; font-weight: bold;">📖 取扱説明書（使い方）はこちら</a>
     </div>
     
-    <!-- 個体切り替え・接続コントロール -->
+    <!-- 個体切り替え・接続・誕生日設定コントロール -->
     <div class="device-box">
         <label for="deviceSelect"><b>表示する個体:</b> </label>
         <select id="deviceSelect" style="font-weight: bold; color: #0d47a1; font-size: 16px;">
@@ -304,6 +306,16 @@
         <br>
         <button id="addDeviceBtn" style="font-size: 13px; padding: 6px 10px; margin-top: 6px;">＋ 新規個体を手持追加</button>
         <button id="renameBtn" style="font-size: 13px; padding: 6px 10px; margin-top: 6px;">個体名（表示名）を変更</button>
+        
+        <!-- 誕生年月日登録エリア -->
+        <div class="birthday-row">
+            <label for="birthdayInput"><b>🎂 誕生年月日:</b> </label>
+            <input type="date" id="birthdayInput" style="padding: 5px 8px; font-size: 13.5px;">
+            <button id="saveBirthdayBtn" type="button" style="padding: 6px 10px; font-size: 13px; background-color: #fff; border: 1px solid #64b5f6; font-weight: bold; color: #0d47a1;">誕生日を保存</button>
+            <div style="margin-top: 4px; color: #0d47a1; font-weight: bold;">
+                現在の年齢: <span id="currentTodayAgeDisplay" style="color: #d32f2f;">未設定</span>
+            </div>
+        </div>
     </div><br>
 
     <!-- CSVインポートコントロール -->
@@ -394,6 +406,7 @@
         <b>【選択個体・日の確定データ】</b><br>
         対象個体: <span id="displayDeviceName" style="color: #d32f2f; font-weight: bold;">--</span><br>
         対象日付: <span id="displayDate" style="color: #1976d2; font-weight: bold;">--</span><br>
+        年齢（対象日時点）: <span id="displayAgeAtDate" style="color: #6a1b9a; font-weight: bold;">未設定</span><br>
 
         <!-- データなし日の前後ジャンプ案内 -->
         <div id="jumpNavBox" class="jump-nav-box">
@@ -570,6 +583,83 @@
             const dd = pad2(dateObj.getDate());
             return `${yyyy}-${mm}-${dd}`;
         }
+
+        // --- 誕生年月日・年齢（歳・ヶ月・日）計算機能 ---
+        function getBirthdaysMap() {
+            return JSON.parse(localStorage.getItem('wheelDeviceBirthdaysMap')) || {};
+        }
+
+        function getDeviceBirthday(deviceKey) {
+            const map = getBirthdaysMap();
+            return map[deviceKey] || "";
+        }
+
+        function calculateAgeText(birthDateStr, targetDateStr) {
+            const bDate = parseDateString(birthDateStr);
+            const tDate = parseDateString(targetDateStr);
+            if (!bDate || !tDate) return "未設定";
+
+            if (tDate < bDate) {
+                return "誕生前";
+            }
+
+            let years = tDate.getFullYear() - bDate.getFullYear();
+            let months = tDate.getMonth() - bDate.getMonth();
+            let days = tDate.getDate() - bDate.getDate();
+
+            if (days < 0) {
+                months -= 1;
+                // 対象月の前月の日数を取得
+                const prevMonthLastDay = new Date(tDate.getFullYear(), tDate.getMonth(), 0).getDate();
+                days += prevMonthLastDay;
+            }
+            if (months < 0) {
+                years -= 1;
+                months += 12;
+            }
+
+            return `${years}歳${months}ヶ月${days}日`;
+        }
+
+        function updateBirthdayAndAgeUI(targetDateStr) {
+            const currentKey = getCurrentDeviceKey();
+            const bday = getDeviceBirthday(currentKey);
+            const birthdayInput = document.getElementById('birthdayInput');
+            const todayAgeEl = document.getElementById('currentTodayAgeDisplay');
+            const targetAgeEl = document.getElementById('displayAgeAtDate');
+
+            if (birthdayInput) birthdayInput.value = bday;
+
+            const todayStr = formatDateString(new Date());
+            if (bday) {
+                if (todayAgeEl) todayAgeEl.textContent = `${calculateAgeText(bday, todayStr)}（${bday}生）`;
+                const refDate = normalizeDateStr(targetDateStr) || todayStr;
+                if (targetAgeEl) targetAgeEl.textContent = calculateAgeText(bday, refDate);
+            } else {
+                if (todayAgeEl) todayAgeEl.textContent = "未設定";
+                if (targetAgeEl) targetAgeEl.textContent = "未設定";
+            }
+        }
+
+        document.getElementById('saveBirthdayBtn').addEventListener('click', () => {
+            const bdayVal = normalizeDateStr(document.getElementById('birthdayInput').value);
+            const currentKey = getCurrentDeviceKey();
+            const map = getBirthdaysMap();
+
+            if (!bdayVal) {
+                delete map[currentKey];
+                localStorage.setItem('wheelDeviceBirthdaysMap', JSON.stringify(map));
+                updateBirthdayAndAgeUI(currentSelectedDateStr);
+                alert("誕生年月日をクリアしました。");
+                return;
+            }
+
+            map[currentKey] = bdayVal;
+            localStorage.setItem('wheelDeviceBirthdaysMap', JSON.stringify(map));
+            updateBirthdayAndAgeUI(currentSelectedDateStr);
+            const todayAge = calculateAgeText(bdayVal, formatDateString(new Date()));
+            alert(`誕生年月日（${bdayVal}）を保存しました！\n現在の年齢: ${todayAge}`);
+        });
 
         function getDeviceNamesMap() {
             return JSON.parse(localStorage.getItem('wheelDeviceNamesMap')) || {};
@@ -916,6 +1006,7 @@
                 const latest = recentData[recentData.length - 1];
                 const latestDateStr = normalizeDateStr(latest.time);
                 currentSelectedDateStr = latestDateStr;
+                updateBirthdayAndAgeUI(latestDateStr);
                 updateChartWithData(recentData, latestDateStr);
                 updateStatsAndHourly(latest);
                 syncDateInputs(latestDateStr);
@@ -923,6 +1014,7 @@
             } else {
                 const todayStr = formatDateString(new Date());
                 currentSelectedDateStr = todayStr;
+                updateBirthdayAndAgeUI(todayStr);
                 updateChartWithData([], null);
                 clearStatsAndHourly("--", []);
                 syncDateInputs("");
@@ -943,6 +1035,7 @@
 
             const normalizedTarget = normalizeDateStr(targetDateStr);
             currentSelectedDateStr = normalizedTarget;
+            updateBirthdayAndAgeUI(normalizedTarget);
 
             let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
             history.sort((a, b) => new Date(a.time) - new Date(b.time));
@@ -1150,6 +1243,7 @@
 
             const displayDateStr = normalizeDateStr(record.time);
             document.getElementById('displayDate').textContent = displayDateStr;
+            updateBirthdayAndAgeUI(displayDateStr);
             document.getElementById('jumpNavBox').style.display = 'none';
             document.getElementById('displayWeight').textContent = (record.weight !== undefined && record.weight !== null) ? record.weight : "--";
             
@@ -1220,6 +1314,7 @@
             document.getElementById('hourlyBreakdown').innerHTML = "";
 
             const cleanDate = rawTargetDate || normalizeDateStr(dateStr);
+            updateBirthdayAndAgeUI(cleanDate);
             updateDiaryUI(cleanDate, "");
 
             const jumpBox = document.getElementById('jumpNavBox');
@@ -1975,24 +2070,20 @@
         // --- 右クリック・ソース表示・開発者ツールショートカットの抑止 ---
         document.addEventListener('contextmenu', (e) => {
             const tag = e.target ? e.target.tagName : '';
-            // 日記・CSV貼り付け・体重などの入力欄ではコピー＆ペーストできるよう許可
             if (tag === 'INPUT' || tag === 'TEXTAREA') return;
             e.preventDefault();
         });
 
         document.addEventListener('keydown', (e) => {
             const key = (e.key || '').toUpperCase();
-            // F12
             if (e.key === 'F12' || e.keyCode === 123) {
                 e.preventDefault();
                 return false;
             }
-            // Ctrl+U / Cmd+U (ソース表示)
             if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key === 'U') {
                 e.preventDefault();
                 return false;
             }
-            // Ctrl+Shift+I / J / C または Cmd+Option+I / J / C / U (開発者ツール)
             if ((e.ctrlKey && e.shiftKey && (key === 'I' || key === 'J' || key === 'C')) ||
                 (e.metaKey && e.altKey && (key === 'I' || key === 'J' || key === 'C' || key === 'U'))) {
                 e.preventDefault();
