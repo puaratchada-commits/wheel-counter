@@ -7,7 +7,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         body { font-family: sans-serif; padding: 15px; text-align: center; background-color: #fdfdfd; color: #333; }
-        .controls { margin-bottom: 12px; }
+        .controls { margin-top: 12px; margin-bottom: 12px; }
         button, input, select { padding: 10px 14px; font-size: 15px; margin: 4px; cursor: pointer; border-radius: 6px; border: 1px solid #ccc; }
         button { background-color: #fff; transition: background 0.2s; }
         button:hover { background-color: #f0f0f0; }
@@ -52,7 +52,7 @@
         .rpm-edit-box {
             width: 100%;
             max-width: 610px;
-            margin: 12px auto 20px auto;
+            margin: 12px auto 12px auto;
             background: #e0f7fa;
             padding: 10px 14px;
             border-radius: 8px;
@@ -60,7 +60,17 @@
             box-sizing: border-box;
             font-size: 14px;
         }
-        .import-box { background: #fff3e0; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #ffe0b2; text-align: center; }
+        .import-box {
+            width: 100%;
+            max-width: 610px;
+            margin: 12px auto 10px auto;
+            background: #fff3e0;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #ffe0b2;
+            box-sizing: border-box;
+            text-align: center;
+        }
         .date-controls { margin: 14px auto; max-width: 650px; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; }
         .date-controls-inline { margin: 12px 0 6px 0; padding: 8px 4px; background: #f1f8fe; border: 1px solid #bbdefb; border-radius: 6px; }
 
@@ -331,28 +341,6 @@
         </div>
     </div><br>
 
-    <!-- CSVインポートコントロール -->
-    <div class="import-box">
-        <div style="margin-bottom: 8px;">
-            <label style="font-size: 14px; font-weight: bold;">【データ取り込み】</label>
-        </div>
-        <label for="importCsvFile" style="font-size: 13px; cursor: pointer;">ファイル選択: </label>
-        <input type="file" id="importCsvFile" accept=".csv" style="font-size: 13px;">
-        <br>
-        <button id="importTextBtn" style="font-size: 13px; padding: 6px 14px; margin-top: 8px; background-color: #ffe0b2; color: #e65100; border: 1px solid #ffcc80; font-weight: bold;">＋ テキストを貼り付けてインポート</button>
-        
-        <div style="margin-top: 12px; border-top: 1px dashed #ffcc80; padding-top: 8px;">
-            <a href="sample_data.csv" download="sample_data.csv" style="font-size: 12px; color: #d84315; text-decoration: none; font-weight: bold;">📥 お試し用サンプルCSVをダウンロード</a>
-        </div>
-    </div><br>
-
-    <!-- データ管理ボタン -->
-    <div class="controls">
-        <button id="downloadCsvBtn" style="background-color: #e8f5e9; border: 1px solid #4caf50;">選択個体CSV保存</button>
-        <button id="downloadAllCsvBtn" style="background-color: #e3f2fd; border: 1px solid #2196f3;">全個体CSV保存</button>
-        <button id="clearBtn" style="color: red;">データ全消去</button>
-    </div>
-
     <!-- 体重手動入力コントロール -->
     <div class="weight-box">
         <label for="weightInput">選択日の体重 (g): </label>
@@ -486,11 +474,32 @@
         最高平均速度（1日）: <span id="displayMaxSpeedRecord" style="font-weight: bold; color: #ad1457;">記録なし</span>
     </div>
 
-    <!-- 最下段: 回転数の手動編集ボックス -->
+    <!-- 回転数の手動編集ボックス -->
     <div class="rpm-edit-box">
         <label for="rpmEditInput"><b>【回転数の手動修正】</b> 選択日の回転数 (回): </label>
         <input type="number" id="rpmEditInput" step="1" min="0" placeholder="例: 5000" style="width: 95px;">
         <button id="saveRpmBtn" type="button" style="background-color: #fff; border: 1px solid #26c6da; color: #006064; font-weight: bold;">回転数を保存</button>
+    </div>
+
+    <!-- 最下部: CSVインポート・エクスポート・データ全消去エリア -->
+    <div class="import-box">
+        <div style="margin-bottom: 8px;">
+            <label style="font-size: 14px; font-weight: bold;">【データ取り込み】</label>
+        </div>
+        <label for="importCsvFile" style="font-size: 13px; cursor: pointer;">ファイル選択: </label>
+        <input type="file" id="importCsvFile" accept=".csv" style="font-size: 13px;">
+        <br>
+        <button id="importTextBtn" style="font-size: 13px; padding: 6px 14px; margin-top: 8px; background-color: #ffe0b2; color: #e65100; border: 1px solid #ffcc80; font-weight: bold;">＋ テキストを貼り付けてインポート</button>
+        
+        <div style="margin-top: 12px; border-top: 1px dashed #ffcc80; padding-top: 8px;">
+            <a href="sample_data.csv" download="sample_data.csv" style="font-size: 12px; color: #d84315; text-decoration: none; font-weight: bold;">📥 お試し用サンプルCSVをダウンロード</a>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button id="downloadCsvBtn" style="background-color: #e8f5e9; border: 1px solid #4caf50;">選択個体CSV保存</button>
+        <button id="downloadAllCsvBtn" style="background-color: #e3f2fd; border: 1px solid #2196f3;">全個体CSV保存</button>
+        <button id="clearBtn" style="color: red;">データ全消去</button>
     </div>
 
     <!-- CSV出力用 モーダル -->
