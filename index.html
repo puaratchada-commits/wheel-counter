@@ -173,6 +173,47 @@
             resize: vertical;
             background: #fff;
         }
+        /* 日記ワンタッチ挿入用ハッシュタグバー */
+        .diary-quick-tags {
+            margin-top: 6px;
+            padding: 6px 8px;
+            background: rgba(255, 255, 255, 0.75);
+            border: 1px dashed #ba68c8;
+            border-radius: 5px;
+        }
+        .diary-quick-tags-label {
+            font-size: 11.5px;
+            color: #6a1b9a;
+            font-weight: bold;
+            margin-bottom: 4px;
+            display: block;
+        }
+        .diary-quick-tags-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+        .quick-tag-btn {
+            padding: 3px 9px;
+            font-size: 12px;
+            margin: 0;
+            background: #fff;
+            color: #7b1fa2;
+            border: 1px solid #ba68c8;
+            border-radius: 12px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .quick-tag-btn:hover {
+            background: #8e24aa;
+            color: #fff;
+        }
+        .quick-tag-btn.inserted {
+            background: #e1bee7;
+            color: #6a1b9a;
+            border-color: #ce93d8;
+            opacity: 0.7;
+        }
         .diary-footer {
             display: flex;
             justify-content: space-between;
@@ -428,6 +469,11 @@
                 <span id="diaryCharCount" style="font-size: 12px; color: #666;">0 / 120文字</span>
             </div>
             <textarea id="diaryInput" class="diary-textarea" maxlength="120" placeholder="例：#軟便 少し元気がない。エサは完食（#○○ と書くと下でタグ検索できます）"></textarea>
+            <!-- 過去のハッシュタグ ワンタッチ挿入バー -->
+            <div id="diaryQuickTagsBox" class="diary-quick-tags" style="display: none;">
+                <span class="diary-quick-tags-label">＋ 過去のタグをワンタッチ挿入:</span>
+                <div id="diaryQuickTagsList" class="diary-quick-tags-list"></div>
+            </div>
             <div class="diary-footer">
                 <span id="diarySavedStatus" style="font-size: 12px; color: #2e7d32; font-weight: bold;"></span>
                 <button id="saveDiaryBtn" style="padding: 6px 14px; font-size: 13.5px; background-color: #8e24aa; color: white; border: none; font-weight: bold;">日記を保存</button>
@@ -875,6 +921,93 @@
             if (bottomInput) bottomInput.value = val || "";
         }
 
+        // --- 日記欄ワンタッチ挿入用：全個体の過去ハッシュタグ収集＆描画 ---
+        function getAllUniqueHashtags() {
+            const tagCounts = {};
+            const tagRegex = /[#＃]([^\s#＃,、。!！?？()（）]+)/g;
+            const devices = getDeviceList();
+
+            devices.forEach(devKey => {
+                const hist = JSON.parse(localStorage.getItem(`wheelData_${devKey}`)) || [];
+                hist.forEach(item => {
+                    if (item.diary) {
+                        const matches = item.diary.match(tagRegex);
+                        if (matches) {
+                            const uniqueInDay = new Set(matches.map(t => '#' + t.slice(1)));
+                            uniqueInDay.forEach(tag => {
+                                tagCounts[tag] = (tagCounts[tag] || 0) + 1;
+                            });
+                        }
+                    }
+                });
+            });
+
+            return Object.keys(tagCounts).sort((a, b) => tagCounts[b] - tagCounts[a]);
+        }
+
+        function updateDiaryQuickTags() {
+            const box = document.getElementById('diaryQuickTagsBox');
+            const listEl = document.getElementById('diaryQuickTagsList');
+            const inputEl = document.getElementById('diaryInput');
+            if (!box || !listEl || !inputEl) return;
+
+            const tags = getAllUniqueHashtags();
+            if (tags.length === 0) {
+                box.style.display = 'none';
+                return;
+            }
+
+            box.style.display = 'block';
+            const currentNormText = inputEl.value.replace(/＃/g, '#');
+
+            let html = '';
+            tags.forEach(tag => {
+                // 既に日記内に含まれているタグか判定（部分一致誤爆を防ぐため前後空白・行頭行末を考慮）
+                const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const alreadyExists = new RegExp(`(?:^|\\s)${escaped}(?:$|\\s)`).test(currentNormText);
+                const cls = alreadyExists ? 'quick-tag-btn inserted' : 'quick-tag-btn';
+                html += `<button type="button" class="${cls}" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`;
+            });
+            listEl.innerHTML = html;
+
+            listEl.querySelectorAll('.quick-tag-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    insertTagToDiary(btn.getAttribute('data-tag'));
+                });
+            });
+        }
+
+        function insertTagToDiary(tag) {
+            const inputEl = document.getElementById('diaryInput');
+            if (!inputEl) return;
+
+            const currentVal = inputEl.value;
+            const normVal = currentVal.replace(/＃/g, '#');
+            const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+            // 既に同じタグが入っていれば何もしない（重複防止）
+            if (new RegExp(`(?:^|\\s)${escaped}(?:$|\\s)`).test(normVal)) {
+                inputEl.focus();
+                return;
+            }
+
+            // 末尾にスペースを自動調整して挿入
+            const needLeadingSpace = currentVal.length > 0 && !/[\s\n]$/.test(currentVal);
+            const insertStr = (needLeadingSpace ? ' ' : '') + tag + ' ';
+
+            if (currentVal.length + insertStr.trimEnd().length > 120) {
+                alert("120文字の上限を超えるため挿入できません。");
+                return;
+            }
+
+            const newVal = (currentVal + insertStr).slice(0, 120);
+            inputEl.value = newVal;
+            inputEl.focus();
+            document.getElementById('diaryCharCount').textContent = `${inputEl.value.length} / 120文字`;
+            document.getElementById('diarySavedStatus').textContent = "";
+            updateDiaryQuickTags();
+        }
+
         function updateTagCloud(history) {
             const container = document.getElementById('tagCloudContainer');
             if (!container) return;
@@ -1010,11 +1143,13 @@
             inputEl.value = diaryText || "";
             countEl.textContent = `${inputEl.value.length} / 120文字`;
             statusEl.textContent = "";
+            updateDiaryQuickTags();
         }
 
         document.getElementById('diaryInput').addEventListener('input', (e) => {
             document.getElementById('diaryCharCount').textContent = `${e.target.value.length} / 120文字`;
             document.getElementById('diarySavedStatus').textContent = "";
+            updateDiaryQuickTags();
         });
 
         function renderRecentData(limit = getDisplayLimit()) {
