@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>【体験版】回し車 & 体重 マルチダッシュボード</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <style>
         body { font-family: sans-serif; padding: 15px; text-align: center; background-color: #fdfdfd; color: #333; }
         .controls { margin-top: 12px; margin-bottom: 12px; }
@@ -87,6 +88,54 @@
             box-sizing: border-box;
             font-size: 14px;
         }
+
+        /* 端末間ダイレクトデータ送受信ボックス */
+        .transfer-box {
+            width: 100%;
+            max-width: 610px;
+            margin: 12px auto 12px auto;
+            background: #e8eaf6;
+            padding: 12px 14px;
+            border-radius: 8px;
+            border: 1px solid #9fa8da;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+        .transfer-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 8px;
+        }
+        .transfer-panel {
+            flex: 1;
+            min-width: 240px;
+            background: #fff;
+            border: 1px solid #c5cae9;
+            border-radius: 6px;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+        .transfer-code-badge {
+            display: inline-block;
+            margin-top: 4px;
+            padding: 4px 14px;
+            background: #1a237e;
+            color: #fff;
+            font-size: 20px;
+            font-weight: bold;
+            letter-spacing: 4px;
+            border-radius: 6px;
+            font-family: monospace;
+        }
+        .transfer-status {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #2e7d32;
+            font-weight: bold;
+            min-height: 16px;
+        }
+
         .import-box {
             width: 100%;
             max-width: 610px;
@@ -119,6 +168,7 @@
             .birthday-row { font-size: 12.5px; }
             .weight-box { padding: 6px 8px; font-size: 12.5px; }
             .rpm-edit-box { padding: 8px 10px; font-size: 12.5px; }
+            .transfer-box { padding: 10px 8px; font-size: 12.5px; }
             
             .chart-options-row {
                 font-size: 12px;
@@ -562,6 +612,43 @@
         <button id="saveRpmBtn" type="button" style="background-color: #fff; border: 1px solid #26c6da; color: #006064; font-weight: bold;">回転数を保存</button>
     </div>
 
+    <!-- 他の端末とのダイレクトデータ送受信ボックス -->
+    <div class="transfer-box">
+        <b style="color: #1a237e; font-size: 14.5px;">📡 他の端末のダッシュボードと直接データ送受信</b>
+        <div style="font-size: 12px; color: #555; margin-top: 2px;">受け取る側で「受信待ち開始」を押し、表示された4桁の番号を送る側に入力して送信します</div>
+        <div class="transfer-grid">
+            <!-- 受信側パネル -->
+            <div class="transfer-panel">
+                <b style="color: #283593;">① データを受け取る（受信側）</b><br>
+                <button id="startReceiveBtn" type="button" style="background-color: #3f51b5; color: #fff; border: none; font-weight: bold; margin-top: 6px;">受信待ちを開始する</button>
+                <button id="stopReceiveBtn" type="button" style="background-color: #ffcdd2; color: #b71c1c; border: 1px solid #ef9a9a; font-weight: bold; margin-top: 6px; display: none;">受信待機を終了</button>
+                <div id="receiveCodeArea" style="display: none; margin-top: 6px;">
+                    <div style="font-size: 12px; color: #444;">送る側に入力する4桁番号:</div>
+                    <div id="receiveCodeDisplay" class="transfer-code-badge">----</div>
+                </div>
+                <div id="receiveStatusText" class="transfer-status"></div>
+            </div>
+
+            <!-- 送信側パネル -->
+            <div class="transfer-panel">
+                <b style="color: #283593;">② データを送る（送信側）</b><br>
+                <div style="margin-top: 6px;">
+                    <label for="targetPeerCodeInput" style="font-size: 13px;">相手の4桁番号: </label>
+                    <input type="text" id="targetPeerCodeInput" inputmode="numeric" maxlength="4" placeholder="例: 4829" style="width: 85px; text-align: center; font-weight: bold; letter-spacing: 2px;">
+                </div>
+                <div style="margin-top: 6px;">
+                    <select id="sendScopeSelect" style="font-size: 13px; padding: 6px 8px; width: 95%;">
+                        <option value="selected_date">選択中の1日分のみ送信</option>
+                        <option value="selected_device">選択個体の全データを送信</option>
+                        <option value="all_devices">全個体の全データを送信</option>
+                    </select>
+                </div>
+                <button id="execDirectSendBtn" type="button" style="background-color: #00897b; color: #fff; border: none; font-weight: bold; margin-top: 6px; width: 95%;">選択データを送信する</button>
+                <div id="sendStatusText" class="transfer-status"></div>
+            </div>
+        </div>
+    </div>
+
     <!-- 最下部: CSVインポート・エクスポート・データ全消去エリア -->
     <div class="import-box">
         <div style="margin-bottom: 8px;">
@@ -574,6 +661,7 @@
     </div>
 
     <div class="controls">
+        <button id="copySelectedDateCsvBtn" type="button" style="background-color: #fffde7; border: 1px solid #fbc02d;">選択日CSVコピー</button>
         <button id="downloadCsvBtn" style="background-color: #e8f5e9; border: 1px solid #4caf50;">選択個体CSV保存</button>
         <button id="downloadAllCsvBtn" style="background-color: #e3f2fd; border: 1px solid #2196f3;">全個体CSV保存</button>
         <button id="clearBtn" style="color: red;">データ全消去</button>
@@ -1023,10 +1111,8 @@
 
         let wheelChart = null;
         let hourlyChart = null;
-        // 凡例クリックでの表示/非表示状態を記憶（リサイズ再生成時も維持）
         let datasetHiddenStates = [false, false, false, false];
 
-        // 表示中のデータセットに合わせて各Y軸（色付きスケール）の表示/非表示を同期
         function syncScalesVisibility(chart) {
             if (!chart || !chart.options || !chart.options.scales) return;
             chart.data.datasets.forEach((ds, idx) => {
@@ -1083,7 +1169,6 @@
                 };
             });
 
-            // 各スケールをグラフと同じ色に統一
             function buildColoredAxis(idx, beginAtZero, showGrid) {
                 const st = metricStyles[idx];
                 return {
@@ -1152,10 +1237,10 @@
                         }
                     },
                     scales: {
-                        y:  buildColoredAxis(0, true, true),    // 回転数 (回) - 緑・左
-                        y2: buildColoredAxis(1, true, false),   // 平均速度 (cm/s) - ピンク・右
-                        y3: buildColoredAxis(2, true, false),   // 運動時間 (分) - 青・右
-                        y4: buildColoredAxis(3, false, false)   // 体重 (g) - 紫・右（自動レンジ）
+                        y:  buildColoredAxis(0, true, true),
+                        y2: buildColoredAxis(1, true, false),
+                        y3: buildColoredAxis(2, true, false),
+                        y4: buildColoredAxis(3, false, false)
                     }
                 }
             });
@@ -1203,25 +1288,22 @@
             if (bottomInput) bottomInput.value = val || "";
         }
 
-        // --- 日記欄ワンタッチ挿入用：全個体の過去ハッシュタグ収集＆描画 ---
+        // --- 日記欄ワンタッチ挿入用：現在選択中の個体の過去ハッシュタグのみ抽出 ---
         function getAllUniqueHashtags() {
             const tagCounts = {};
-            const tagRegex = /[#＃]([^\s#＃,、。!！?？()（）]+)/g;
-            const devices = getDeviceList();
+            const tagRegex = /[#＃]([^\s#＃,、。!！?？()（）\r\n]+)/g;
+            const hist = JSON.parse(localStorage.getItem(getStorageKey())) || [];
 
-            devices.forEach(devKey => {
-                const hist = JSON.parse(localStorage.getItem(`${DEMO_PREFIX}wheelData_${devKey}`)) || [];
-                hist.forEach(item => {
-                    if (item.diary) {
-                        const matches = item.diary.match(tagRegex);
-                        if (matches) {
-                            const uniqueInDay = new Set(matches.map(t => '#' + t.slice(1)));
-                            uniqueInDay.forEach(tag => {
-                                tagCounts[tag] = (tagCounts[tag] || 0) + 1;
-                            });
-                        }
+            hist.forEach(item => {
+                if (item.diary) {
+                    const matches = item.diary.match(tagRegex);
+                    if (matches) {
+                        const uniqueInDay = new Set(matches.map(t => '#' + t.slice(1)));
+                        uniqueInDay.forEach(tag => {
+                            tagCounts[tag] = (tagCounts[tag] || 0) + 1;
+                        });
                     }
-                });
+                }
             });
 
             return Object.keys(tagCounts).sort((a, b) => tagCounts[b] - tagCounts[a]);
@@ -1245,7 +1327,7 @@
             let html = '';
             tags.forEach(tag => {
                 const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                const alreadyExists = new RegExp(`(?:^|\\s)${escaped}(?:$|\\s)`).test(currentNormText);
+                const alreadyExists = new RegExp(`(?:^|[\\s\\r\\n])${escaped}(?:$|[\\s\\r\\n])`).test(currentNormText);
                 const cls = alreadyExists ? 'quick-tag-btn inserted' : 'quick-tag-btn';
                 html += `<button type="button" class="${cls}" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`;
             });
@@ -1266,12 +1348,12 @@
             const normVal = currentVal.replace(/＃/g, '#');
             const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-            if (new RegExp(`(?:^|\\s)${escaped}(?:$|\\s)`).test(normVal)) {
+            if (new RegExp(`(?:^|[\\s\\r\\n])${escaped}(?:$|[\\s\\r\\n])`).test(normVal)) {
                 inputEl.focus();
                 return;
             }
 
-            const needLeadingSpace = currentVal.length > 0 && !/[\s\n]$/.test(currentVal);
+            const needLeadingSpace = currentVal.length > 0 && !/[\s\r\n]$/.test(currentVal);
             const insertStr = (needLeadingSpace ? ' ' : '') + tag + ' ';
 
             if (currentVal.length + insertStr.trimEnd().length > 120) {
@@ -1292,7 +1374,7 @@
             if (!container) return;
 
             const tagCounts = {};
-            const tagRegex = /[#＃]([^\s#＃,、。!！?？()（）]+)/g;
+            const tagRegex = /[#＃]([^\s#＃,、。!！?？()（）\r\n]+)/g;
 
             (history || []).forEach(item => {
                 if (item.diary) {
@@ -2386,6 +2468,229 @@
         document.getElementById('nextDayBtnBottom').addEventListener('click', () => shiftDate(1));
         document.getElementById('resetBtnBottom').addEventListener('click', () => { renderRecentData(getDisplayLimit()); });
 
+        // --- CSV文字列生成共通関数 ---
+        function buildCsvHeader() {
+            let csvContent = "Bluetooth名,個体名(表示名),日付,回転数(回),平均速度(cm/s),運動時間(分),体重(g)";
+            hLabelsShort.forEach(l => { csvContent += `,${l},${l}運動(秒)`; });
+            csvContent += ",開始時,開始分,終了時,終了分,直径(cm),累計回転数(回),最高回転数記録日,最高回転数(回),最高平均速度記録日,最高平均速度(cm/s),日記メモ,誕生年月日\r\n";
+            return csvContent;
+        }
+
+        function buildCsvRow(devKey, customName, birthdayStr, item) {
+            const w = item.weight !== undefined && item.weight !== null ? item.weight : "";
+            let hourlyStr = "";
+            let arr = item.hourly || new Array(24).fill(0);
+            let durArr = item.hourlyDur || new Array(24).fill(0);
+            for (let h = 0; h < 24; h++) { hourlyStr += `,${arr[h] || 0},${durArr[h] || 0}`; }
+
+            let timeCols = ["", "", "", ""];
+            if (item.timeRange && item.timeRange.includes("～")) {
+                const match = item.timeRange.match(/(\d{1,2}):(\d{1,2})\s*～\s*(\d{1,2}):(\d{1,2})/);
+                if (match) { timeCols = [parseInt(match[1], 10), parseInt(match[2], 10), parseInt(match[3], 10), parseInt(match[4], 10)]; }
+            }
+
+            const diameterStr = item.diameter !== undefined && item.diameter !== null ? item.diameter : "";
+            const accRpmStr = item.accumulatedRpm !== undefined && item.accumulatedRpm !== null ? item.accumulatedRpm : "";
+            const maxRpmDateStr = item.maxRpmDate ? normalizeDateStr(item.maxRpmDate) : "0-0-0";
+            const maxRpmStr = item.maxRpm !== undefined && item.maxRpm !== null ? item.maxRpm : 0;
+            const maxSpeedDateStr = item.maxSpeedDate ? normalizeDateStr(item.maxSpeedDate) : "0-0-0";
+            const maxSpeedStr = item.maxSpeed !== undefined && item.maxSpeed !== null ? item.maxSpeed : 0;
+            const diaryStr = sanitizeDiaryForCsv(item.diary);
+
+            return `${devKey},${customName},${normalizeDateStr(item.time)},${item.rpm || 0},${item.speed || 0},${item.duration || 0},${w}${hourlyStr},${timeCols.join(',')},${diameterStr},${accRpmStr},${maxRpmDateStr},${maxRpmStr},${maxSpeedDateStr},${maxSpeedStr},${diaryStr},${birthdayStr}\r\n`;
+        }
+
+        function generateCsvForScope(scope) {
+            const map = getDeviceNamesMap();
+            const bdayMap = getBirthdaysMap();
+            let csvContent = buildCsvHeader();
+            let rowCount = 0;
+
+            if (scope === 'selected_date') {
+                const targetDate = normalizeDateStr(document.getElementById('dateFilter').value) || currentSelectedDateStr;
+                if (!targetDate) return { csv: "", count: 0 };
+                const currentDevKey = getCurrentDeviceKey();
+                const customName = map[currentDevKey] || currentDevKey;
+                const birthdayStr = getDeviceBirthday(currentDevKey);
+                const history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
+                const found = history.find(item => normalizeDateStr(item.time) === targetDate);
+                if (!found) return { csv: "", count: 0 };
+                csvContent += buildCsvRow(currentDevKey, customName, birthdayStr, found);
+                rowCount = 1;
+            } else if (scope === 'selected_device') {
+                const currentDevKey = getCurrentDeviceKey();
+                const customName = map[currentDevKey] || currentDevKey;
+                const birthdayStr = getDeviceBirthday(currentDevKey);
+                let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
+                if (history.length === 0) return { csv: "", count: 0 };
+                history.sort((a, b) => new Date(a.time) - new Date(b.time));
+                history.forEach(item => {
+                    csvContent += buildCsvRow(currentDevKey, customName, birthdayStr, item);
+                    rowCount++;
+                });
+            } else if (scope === 'all_devices') {
+                const validOptions = Array.from(document.getElementById('deviceSelect').options).map(opt => opt.value);
+                let allHistory = [];
+                validOptions.forEach(devKey => {
+                    const history = JSON.parse(localStorage.getItem(`${DEMO_PREFIX}wheelData_${devKey}`)) || [];
+                    history.forEach(item => {
+                        allHistory.push({
+                            ...item,
+                            devKey: devKey,
+                            customName: map[devKey] || devKey,
+                            birthday: bdayMap[devKey] || ""
+                        });
+                    });
+                });
+                if (allHistory.length === 0) return { csv: "", count: 0 };
+                allHistory.sort((a, b) => {
+                    const dateA = new Date(a.time);
+                    const dateB = new Date(b.time);
+                    if (dateA - dateB !== 0) return dateA - dateB;
+                    return a.devKey.localeCompare(b.devKey);
+                });
+                allHistory.forEach(item => {
+                    csvContent += buildCsvRow(item.devKey, item.customName, item.birthday, item);
+                    rowCount++;
+                });
+            }
+            return { csv: csvContent, count: rowCount };
+        }
+
+        // --- 端末間ダイレクトデータ送受信（PeerJS / WebRTC・体験版専用ルーム） ---
+        const PEER_ID_PREFIX = 'gigi-wheel-demo-2026-';
+        let receiverPeer = null;
+
+        document.getElementById('startReceiveBtn').addEventListener('click', () => {
+            if (typeof Peer === 'undefined') {
+                alert("通信ライブラリの読み込みに失敗しました。インターネット接続を確認してください。");
+                return;
+            }
+            if (receiverPeer) {
+                try { receiverPeer.destroy(); } catch (e) {}
+                receiverPeer = null;
+            }
+
+            const code = String(Math.floor(1000 + Math.random() * 9000));
+            const statusEl = document.getElementById('receiveStatusText');
+            statusEl.textContent = "通信準備中...";
+
+            receiverPeer = new Peer(PEER_ID_PREFIX + code);
+
+            receiverPeer.on('open', () => {
+                document.getElementById('receiveCodeDisplay').textContent = code;
+                document.getElementById('receiveCodeArea').style.display = 'block';
+                document.getElementById('startReceiveBtn').style.display = 'none';
+                document.getElementById('stopReceiveBtn').style.display = 'inline-block';
+                statusEl.textContent = "相手の送信を待機しています...";
+            });
+
+            receiverPeer.on('connection', (conn) => {
+                statusEl.textContent = "相手と接続しました。データ受信中...";
+                conn.on('data', (payload) => {
+                    if (payload && payload.type === 'wheel_csv_transfer' && payload.csv) {
+                        const imported = executeBulkCsvImport(payload.csv);
+                        conn.send({ type: 'ack', count: imported });
+                        statusEl.textContent = `✓ ${imported} 件のデータを受信・保存しました！`;
+                        alert(`他の端末から ${imported} 件のデータを受信して保存しました！`);
+                    }
+                });
+            });
+
+            receiverPeer.on('error', (err) => {
+                console.error(err);
+                statusEl.textContent = "通信エラーが発生しました。再度お試しください。";
+            });
+        });
+
+        document.getElementById('stopReceiveBtn').addEventListener('click', () => {
+            if (receiverPeer) {
+                try { receiverPeer.destroy(); } catch (e) {}
+                receiverPeer = null;
+            }
+            document.getElementById('receiveCodeArea').style.display = 'none';
+            document.getElementById('startReceiveBtn').style.display = 'inline-block';
+            document.getElementById('stopReceiveBtn').style.display = 'none';
+            document.getElementById('receiveStatusText').textContent = "受信待機を終了しました。";
+        });
+
+        document.getElementById('execDirectSendBtn').addEventListener('click', () => {
+            if (typeof Peer === 'undefined') {
+                alert("通信ライブラリの読み込みに失敗しました。インターネット接続を確認してください。");
+                return;
+            }
+            const code = (document.getElementById('targetPeerCodeInput').value || "").trim();
+            if (!/^\d{4}$/.test(code)) {
+                alert("受信側端末に表示されている「4桁の数字」を入力してください。");
+                return;
+            }
+
+            const scope = document.getElementById('sendScopeSelect').value;
+            const { csv, count } = generateCsvForScope(scope);
+            if (count === 0) {
+                alert("送信対象のデータがありません（データなしの日付が選択されています）。");
+                return;
+            }
+
+            const statusEl = document.getElementById('sendStatusText');
+            statusEl.textContent = `番号 [${code}] に接続中...`;
+
+            const senderPeer = new Peer();
+            senderPeer.on('open', () => {
+                const conn = senderPeer.connect(PEER_ID_PREFIX + code, { reliable: true });
+                let isCompleted = false;
+
+                conn.on('open', () => {
+                    statusEl.textContent = `${count} 件のデータを送信中...`;
+                    conn.send({
+                        type: 'wheel_csv_transfer',
+                        csv: csv,
+                        count: count
+                    });
+                });
+
+                conn.on('data', (res) => {
+                    if (res && res.type === 'ack') {
+                        isCompleted = true;
+                        statusEl.textContent = `✓ ${res.count} 件の送信が完了しました！`;
+                        alert(`相手の体験版ダッシュボードへ ${res.count} 件のデータを送信完了しました！`);
+                        setTimeout(() => { try { senderPeer.destroy(); } catch (e) {} }, 500);
+                    }
+                });
+
+                conn.on('error', (err) => {
+                    console.error(err);
+                    statusEl.textContent = "送信エラーが発生しました。";
+                });
+
+                setTimeout(() => {
+                    if (!isCompleted) {
+                        statusEl.textContent = "接続タイムアウト：4桁番号を確認してください。";
+                        try { senderPeer.destroy(); } catch (e) {}
+                    }
+                }, 12000);
+            });
+
+            senderPeer.on('error', (err) => {
+                console.error(err);
+                statusEl.textContent = "相手が見つかりません。受信側が待機中か確認してください。";
+            });
+        });
+
+        // --- 選択日CSVワンタッチコピー ---
+        document.getElementById('copySelectedDateCsvBtn').addEventListener('click', () => {
+            const { csv, count } = generateCsvForScope('selected_date');
+            if (count === 0) {
+                alert("選択中の日付に保存されているデータがありません。");
+                return;
+            }
+            const targetDate = normalizeDateStr(document.getElementById('dateFilter').value) || currentSelectedDateStr;
+            const map = getDeviceNamesMap();
+            const customName = map[getCurrentDeviceKey()] || getCurrentDeviceKey();
+            const safeName = customName.replace(/[\\/:*?"<>|]/g, "_");
+            showCsvModal(csv, `demo_${safeName}_wheel_data_${targetDate}.csv`);
+        });
+
         let currentCsvString = "";
         let currentCsvFilename = "data.csv";
 
@@ -2425,109 +2730,27 @@
         });
 
         document.getElementById('downloadCsvBtn').addEventListener('click', () => {
-            let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
-            if (history.length === 0) { alert("保存するデータがありません。"); return; }
-            history.sort((a, b) => new Date(a.time) - new Date(b.time));
+            const { csv, count } = generateCsvForScope('selected_device');
+            if (count === 0) { alert("保存するデータがありません。"); return; }
 
-            let csvContent = "Bluetooth名,個体名(表示名),日付,回転数(回),平均速度(cm/s),運動時間(分),体重(g)";
-            hLabelsShort.forEach(l => { csvContent += `,${l},${l}運動(秒)`; });
-            csvContent += ",開始時,開始分,終了時,終了分,直径(cm),累計回転数(回),最高回転数記録日,最高回転数(回),最高平均速度記録日,最高平均速度(cm/s),日記メモ,誕生年月日\r\n";
-            
             const currentDevKey = getCurrentDeviceKey();
             const map = getDeviceNamesMap();
             const customName = map[currentDevKey] || currentDevKey;
-            const birthdayStr = getDeviceBirthday(currentDevKey);
-
-            history.forEach(item => {
-                const w = item.weight !== undefined && item.weight !== null ? item.weight : "";
-                let hourlyStr = "";
-                let arr = item.hourly || new Array(24).fill(0);
-                let durArr = item.hourlyDur || new Array(24).fill(0);
-                for (let h = 0; h < 24; h++) { hourlyStr += `,${arr[h] || 0},${durArr[h] || 0}`; }
-
-                let timeCols = ["", "", "", ""];
-                if (item.timeRange && item.timeRange.includes("～")) {
-                    const match = item.timeRange.match(/(\d{1,2}):(\d{1,2})\s*～\s*(\d{1,2}):(\d{1,2})/);
-                    if (match) { timeCols = [parseInt(match[1], 10), parseInt(match[2], 10), parseInt(match[3], 10), parseInt(match[4], 10)]; }
-                }
-
-                const diameterStr = item.diameter !== undefined && item.diameter !== null ? item.diameter : "";
-                const accRpmStr = item.accumulatedRpm !== undefined && item.accumulatedRpm !== null ? item.accumulatedRpm : "";
-                const maxRpmDateStr = item.maxRpmDate ? normalizeDateStr(item.maxRpmDate) : "0-0-0";
-                const maxRpmStr = item.maxRpm !== undefined && item.maxRpm !== null ? item.maxRpm : 0;
-                const maxSpeedDateStr = item.maxSpeedDate ? normalizeDateStr(item.maxSpeedDate) : "0-0-0";
-                const maxSpeedStr = item.maxSpeed !== undefined && item.maxSpeed !== null ? item.maxSpeed : 0;
-                const diaryStr = sanitizeDiaryForCsv(item.diary);
-
-                csvContent += `${currentDevKey},${customName},${normalizeDateStr(item.time)},${item.rpm || 0},${item.speed || 0},${item.duration || 0},${w}${hourlyStr},${timeCols.join(',')},${diameterStr},${accRpmStr},${maxRpmDateStr},${maxRpmStr},${maxSpeedDateStr},${maxSpeedStr},${diaryStr},${birthdayStr}\r\n`;
-            });
-
             const today = formatDateString(new Date());
             const safeName = customName.replace(/[\\/:*?"<>|]/g, "_");
             const filename = `demo_${safeName}_wheel_data_${today}.csv`;
             
-            showCsvModal(csvContent, filename);
+            showCsvModal(csv, filename);
         });
 
         document.getElementById('downloadAllCsvBtn').addEventListener('click', () => {
-            const validOptions = Array.from(document.getElementById('deviceSelect').options).map(opt => opt.value);
-            const map = getDeviceNamesMap();
-            const bdayMap = getBirthdaysMap();
-            let allHistory = [];
-
-            validOptions.forEach(devKey => {
-                const history = JSON.parse(localStorage.getItem(`${DEMO_PREFIX}wheelData_${devKey}`)) || [];
-                history.forEach(item => {
-                    allHistory.push({
-                        ...item,
-                        devKey: devKey,
-                        customName: map[devKey] || devKey,
-                        birthday: bdayMap[devKey] || ""
-                    });
-                });
-            });
-
-            if (allHistory.length === 0) { alert("保存するデータがありません。"); return; }
-
-            allHistory.sort((a, b) => {
-                const dateA = new Date(a.time);
-                const dateB = new Date(b.time);
-                if (dateA - dateB !== 0) return dateA - dateB;
-                return a.devKey.localeCompare(b.devKey);
-            });
-
-            let csvContent = "Bluetooth名,個体名(表示名),日付,回転数(回),平均速度(cm/s),運動時間(分),体重(g)";
-            hLabelsShort.forEach(l => { csvContent += `,${l},${l}運動(秒)`; });
-            csvContent += ",開始時,開始分,終了時,終了分,直径(cm),累計回転数(回),最高回転数記録日,最高回転数(回),最高平均速度記録日,最高平均速度(cm/s),日記メモ,誕生年月日\r\n";
-
-            allHistory.forEach(item => {
-                const w = item.weight !== undefined && item.weight !== null ? item.weight : "";
-                let hourlyStr = "";
-                let arr = item.hourly || new Array(24).fill(0);
-                let durArr = item.hourlyDur || new Array(24).fill(0);
-                for (let h = 0; h < 24; h++) { hourlyStr += `,${arr[h] || 0},${durArr[h] || 0}`; }
-
-                let timeCols = ["", "", "", ""];
-                if (item.timeRange && item.timeRange.includes("～")) {
-                    const match = item.timeRange.match(/(\d{1,2}):(\d{1,2})\s*～\s*(\d{1,2}):(\d{1,2})/);
-                    if (match) { timeCols = [parseInt(match[1], 10), parseInt(match[2], 10), parseInt(match[3], 10), parseInt(match[4], 10)]; }
-                }
-
-                const diameterStr = item.diameter !== undefined && item.diameter !== null ? item.diameter : "";
-                const accRpmStr = item.accumulatedRpm !== undefined && item.accumulatedRpm !== null ? item.accumulatedRpm : "";
-                const maxRpmDateStr = item.maxRpmDate ? normalizeDateStr(item.maxRpmDate) : "0-0-0";
-                const maxRpmStr = item.maxRpm !== undefined && item.maxRpm !== null ? item.maxRpm : 0;
-                const maxSpeedDateStr = item.maxSpeedDate ? normalizeDateStr(item.maxSpeedDate) : "0-0-0";
-                const maxSpeedStr = item.maxSpeed !== undefined && item.maxSpeed !== null ? item.maxSpeed : 0;
-                const diaryStr = sanitizeDiaryForCsv(item.diary);
-
-                csvContent += `${item.devKey},${item.customName},${normalizeDateStr(item.time)},${item.rpm || 0},${item.speed || 0},${item.duration || 0},${w}${hourlyStr},${timeCols.join(',')},${diameterStr},${accRpmStr},${maxRpmDateStr},${maxRpmStr},${maxSpeedDateStr},${maxSpeedStr},${diaryStr},${item.birthday}\r\n`;
-            });
+            const { csv, count } = generateCsvForScope('all_devices');
+            if (count === 0) { alert("保存するデータがありません。"); return; }
 
             const today = formatDateString(new Date());
             const filename = `demo_all_devices_wheel_data_${today}.csv`;
 
-            showCsvModal(csvContent, filename);
+            showCsvModal(csv, filename);
         });
 
         document.getElementById('clearBtn').addEventListener('click', () => {
