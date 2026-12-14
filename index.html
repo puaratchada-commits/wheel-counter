@@ -815,10 +815,8 @@
 
         let wheelChart = null;
         let hourlyChart = null;
-        // 凡例クリックでの表示/非表示状態を記憶（リサイズ再生成時も維持）
         let datasetHiddenStates = [false, false, false, false];
 
-        // 表示中のデータセットに合わせて各Y軸（色付きスケール）の表示/非表示を同期
         function syncScalesVisibility(chart) {
             if (!chart || !chart.options || !chart.options.scales) return;
             chart.data.datasets.forEach((ds, idx) => {
@@ -875,7 +873,6 @@
                 };
             });
 
-            // 各スケールをグラフと同じ色に統一
             function buildColoredAxis(idx, beginAtZero, showGrid) {
                 const st = metricStyles[idx];
                 return {
@@ -944,10 +941,10 @@
                         }
                     },
                     scales: {
-                        y:  buildColoredAxis(0, true, true),    // 回転数 (回) - 緑・左
-                        y2: buildColoredAxis(1, true, false),   // 平均速度 (cm/s) - ピンク・右
-                        y3: buildColoredAxis(2, true, false),   // 運動時間 (分) - 青・右
-                        y4: buildColoredAxis(3, false, false)   // 体重 (g) - 紫・右（自動レンジ）
+                        y:  buildColoredAxis(0, true, true),
+                        y2: buildColoredAxis(1, true, false),
+                        y3: buildColoredAxis(2, true, false),
+                        y4: buildColoredAxis(3, false, false)
                     }
                 }
             });
@@ -995,25 +992,22 @@
             if (bottomInput) bottomInput.value = val || "";
         }
 
-        // --- 日記欄ワンタッチ挿入用：全個体の過去ハッシュタグ収集＆描画 ---
+        // --- 日記欄ワンタッチ挿入用：現在選択中の個体の過去ハッシュタグのみ抽出 ---
         function getAllUniqueHashtags() {
             const tagCounts = {};
-            const tagRegex = /[#＃]([^\s#＃,、。!！?？()（）]+)/g;
-            const devices = getDeviceList();
+            const tagRegex = /[#＃]([^\s#＃,、。!！?？()（）\r\n]+)/g;
+            const hist = JSON.parse(localStorage.getItem(getStorageKey())) || [];
 
-            devices.forEach(devKey => {
-                const hist = JSON.parse(localStorage.getItem(`wheelData_${devKey}`)) || [];
-                hist.forEach(item => {
-                    if (item.diary) {
-                        const matches = item.diary.match(tagRegex);
-                        if (matches) {
-                            const uniqueInDay = new Set(matches.map(t => '#' + t.slice(1)));
-                            uniqueInDay.forEach(tag => {
-                                tagCounts[tag] = (tagCounts[tag] || 0) + 1;
-                            });
-                        }
+            hist.forEach(item => {
+                if (item.diary) {
+                    const matches = item.diary.match(tagRegex);
+                    if (matches) {
+                        const uniqueInDay = new Set(matches.map(t => '#' + t.slice(1)));
+                        uniqueInDay.forEach(tag => {
+                            tagCounts[tag] = (tagCounts[tag] || 0) + 1;
+                        });
                     }
-                });
+                }
             });
 
             return Object.keys(tagCounts).sort((a, b) => tagCounts[b] - tagCounts[a]);
@@ -1037,7 +1031,7 @@
             let html = '';
             tags.forEach(tag => {
                 const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                const alreadyExists = new RegExp(`(?:^|\\s)${escaped}(?:$|\\s)`).test(currentNormText);
+                const alreadyExists = new RegExp(`(?:^|[\\s\\r\\n])${escaped}(?:$|[\\s\\r\\n])`).test(currentNormText);
                 const cls = alreadyExists ? 'quick-tag-btn inserted' : 'quick-tag-btn';
                 html += `<button type="button" class="${cls}" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`;
             });
@@ -1058,12 +1052,12 @@
             const normVal = currentVal.replace(/＃/g, '#');
             const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-            if (new RegExp(`(?:^|\\s)${escaped}(?:$|\\s)`).test(normVal)) {
+            if (new RegExp(`(?:^|[\\s\\r\\n])${escaped}(?:$|[\\s\\r\\n])`).test(normVal)) {
                 inputEl.focus();
                 return;
             }
 
-            const needLeadingSpace = currentVal.length > 0 && !/[\s\n]$/.test(currentVal);
+            const needLeadingSpace = currentVal.length > 0 && !/[\s\r\n]$/.test(currentVal);
             const insertStr = (needLeadingSpace ? ' ' : '') + tag + ' ';
 
             if (currentVal.length + insertStr.trimEnd().length > 120) {
@@ -1084,7 +1078,7 @@
             if (!container) return;
 
             const tagCounts = {};
-            const tagRegex = /[#＃]([^\s#＃,、。!！?？()（）]+)/g;
+            const tagRegex = /[#＃]([^\s#＃,、。!！?？()（）\r\n]+)/g;
 
             (history || []).forEach(item => {
                 if (item.diary) {
