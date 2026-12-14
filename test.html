@@ -1010,11 +1010,12 @@
 
         updateDeviceSelectOptions();
 
+        // 4項目それぞれのグラフ色と対応Y軸設定
         const metricStyles = [
-            { borderColor: 'rgb(75, 192, 192)', bgColor: 'rgba(75, 192, 192, 0.3)' }, 
-            { borderColor: 'rgb(255, 99, 132)',  bgColor: 'rgba(255, 99, 132, 0.3)' },  
-            { borderColor: 'rgb(54, 162, 235)',  bgColor: 'rgba(54, 162, 235, 0.3)' },  
-            { borderColor: 'rgb(156, 39, 176)',  bgColor: 'rgba(156, 39, 176, 0.3)' }   
+            { borderColor: 'rgb(75, 192, 192)',  bgColor: 'rgba(75, 192, 192, 0.3)',  axisId: 'y',  unit: '回',   position: 'left' },
+            { borderColor: 'rgb(255, 99, 132)',  bgColor: 'rgba(255, 99, 132, 0.3)',  axisId: 'y2', unit: 'cm/s', position: 'right' },
+            { borderColor: 'rgb(54, 162, 235)',  bgColor: 'rgba(54, 162, 235, 0.3)',  axisId: 'y3', unit: '分',   position: 'right' },
+            { borderColor: 'rgb(156, 39, 176)',  bgColor: 'rgba(156, 39, 176, 0.3)',  axisId: 'y4', unit: 'g',    position: 'right' }
         ];
 
         const hourlyLabels = ["12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00", "0:00", "1:00", "2:00", "3:00", "4:00", "5:00", "6:00", "7:00", "8:00", "9:00", "10:00", "11:00"];
@@ -1022,6 +1023,21 @@
 
         let wheelChart = null;
         let hourlyChart = null;
+        // 凡例クリックでの表示/非表示状態を記憶（リサイズ再生成時も維持）
+        let datasetHiddenStates = [false, false, false, false];
+
+        // 表示中のデータセットに合わせて各Y軸（色付きスケール）の表示/非表示を同期
+        function syncScalesVisibility(chart) {
+            if (!chart || !chart.options || !chart.options.scales) return;
+            chart.data.datasets.forEach((ds, idx) => {
+                const axisId = ds.yAxisID;
+                if (chart.options.scales[axisId]) {
+                    const isVisible = chart.isDatasetVisible(idx);
+                    chart.options.scales[axisId].display = isVisible;
+                    datasetHiddenStates[idx] = !isVisible;
+                }
+            });
+        }
 
         function createCharts() {
             if (wheelChart) {
@@ -1044,10 +1060,10 @@
 
             const selectedBarIdx = parseInt(document.getElementById('barTargetSelect').value, 10);
             const datasetsConfig = [
-                { label: '回転数 (回)', yAxisID: 'y', spanGaps: false, defaultRadius: 3 },
-                { label: '平均速度 (cm/s)', yAxisID: 'y2', spanGaps: false, defaultRadius: 3 },
-                { label: '運動時間 (分)', yAxisID: 'y2', spanGaps: false, defaultRadius: 3 },
-                { label: '体重 (g)', yAxisID: 'y3', spanGaps: true, defaultRadius: 4 }
+                { label: '回転数 (回)', spanGaps: false, defaultRadius: 3 },
+                { label: '平均速度 (cm/s)', spanGaps: false, defaultRadius: 3 },
+                { label: '運動時間 (分)', spanGaps: false, defaultRadius: 3 },
+                { label: '体重 (g)', spanGaps: true, defaultRadius: 4 }
             ].map((cfg, idx) => {
                 const isBar = (idx === selectedBarIdx);
                 return {
@@ -1057,15 +1073,48 @@
                     borderColor: metricStyles[idx].borderColor,
                     backgroundColor: isBar ? metricStyles[idx].bgColor : 'transparent',
                     borderWidth: isBar ? 1 : 2,
-                    yAxisID: cfg.yAxisID,
+                    yAxisID: metricStyles[idx].axisId,
                     tension: 0.1,
                     order: isBar ? 2 : 1,
-                    hidden: false,
+                    hidden: datasetHiddenStates[idx],
                     spanGaps: cfg.spanGaps,
                     pointRadius: cfg.defaultRadius,
                     pointHoverRadius: 6
                 };
             });
+
+            // 各スケールをグラフと同じ色に統一
+            function buildColoredAxis(idx, beginAtZero, showGrid) {
+                const st = metricStyles[idx];
+                return {
+                    type: 'linear',
+                    display: !datasetHiddenStates[idx],
+                    position: st.position,
+                    beginAtZero: beginAtZero,
+                    grid: {
+                        drawOnChartArea: showGrid,
+                        color: 'rgba(0,0,0,0.06)'
+                    },
+                    border: {
+                        color: st.borderColor,
+                        width: 2
+                    },
+                    ticks: {
+                        color: st.borderColor,
+                        font: { weight: 'bold', size: 11 },
+                        callback: function(value) {
+                            return Number(value).toLocaleString();
+                        }
+                    },
+                    title: {
+                        display: true,
+                        text: st.unit,
+                        color: st.borderColor,
+                        font: { weight: 'bold', size: 11 },
+                        padding: { top: 0, bottom: 2 }
+                    }
+                };
+            }
 
             const ctx = document.getElementById('wheelChart').getContext('2d');
             wheelChart = new Chart(ctx, {
@@ -1078,6 +1127,23 @@
                     responsive: true,
                     maintainAspectRatio: false,
                     animation: false,
+                    plugins: {
+                        legend: {
+                            onClick: function(e, legendItem, legend) {
+                                const index = legendItem.datasetIndex;
+                                const ci = legend.chart;
+                                if (ci.isDatasetVisible(index)) {
+                                    ci.hide(index);
+                                    legendItem.hidden = true;
+                                } else {
+                                    ci.show(index);
+                                    legendItem.hidden = false;
+                                }
+                                syncScalesVisibility(ci);
+                                ci.update('none');
+                            }
+                        }
+                    },
                     onClick: (event, elements) => {
                         if (elements && elements.length > 0) {
                             const index = elements[0].index;
@@ -1086,9 +1152,10 @@
                         }
                     },
                     scales: {
-                        y: { type: 'linear', display: true, position: 'left', beginAtZero: true },
-                        y2: { type: 'linear', display: true, position: 'right', grid: { drawOnChartArea: false }, beginAtZero: true },
-                        y3: { type: 'linear', display: false, position: 'right', suggestedMin: 0 }
+                        y:  buildColoredAxis(0, true, true),    // 回転数 (回) - 緑・左
+                        y2: buildColoredAxis(1, true, false),   // 平均速度 (cm/s) - ピンク・右
+                        y3: buildColoredAxis(2, true, false),   // 運動時間 (分) - 青・右
+                        y4: buildColoredAxis(3, false, false)   // 体重 (g) - 紫・右（自動レンジ）
                     }
                 }
             });
@@ -1111,7 +1178,14 @@
                     maintainAspectRatio: false,
                     animation: false,
                     plugins: { legend: { display: false } },
-                    scales: { y: { beginAtZero: true } }
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            border: { color: 'rgb(54, 162, 235)', width: 2 },
+                            ticks: { color: 'rgb(54, 162, 235)', font: { weight: 'bold', size: 11 } },
+                            title: { display: true, text: '回', color: 'rgb(54, 162, 235)', font: { weight: 'bold', size: 11 } }
+                        }
+                    }
                 }
             });
         }
@@ -1596,6 +1670,7 @@
                 }
             });
 
+            syncScalesVisibility(wheelChart);
             wheelChart.update('none');
 
             const dateRangeEl = document.getElementById('displayDateRange');
