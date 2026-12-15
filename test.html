@@ -134,6 +134,7 @@
             color: #2e7d32;
             font-weight: bold;
             min-height: 16px;
+            line-height: 1.5;
         }
 
         .import-box {
@@ -441,7 +442,7 @@
     </div>
 
     <div style="margin-bottom: 15px;">
-        <a href="https://docs.google.com/document/d/183YYfWNVU3yuufJS00sDoop6k_cEtjJDjdGLigiXVro/edit?usp=sharing" target="_blank" style="font-size: 14px; color: #1976d2; text-decoration: underline; font-weight: bold;">📖 取扱説明書（使い方）はこちら</a>
+        <a href="https://docs.google.com/document/d/1nWCihOgi1q7AYx74AfxvHaDw-VjhCXBer1NNz67wAgw/edit?usp=sharing" target="_blank" style="font-size: 14px; color: #1976d2; text-decoration: underline; font-weight: bold;">📖 取扱説明書（使い方）はこちら</a>
     </div>
     
     <!-- 個体切り替え・接続・誕生日設定コントロール -->
@@ -615,15 +616,19 @@
     <!-- 他の端末とのダイレクトデータ送受信ボックス -->
     <div class="transfer-box">
         <b style="color: #1a237e; font-size: 14.5px;">📡 他の端末のダッシュボードと直接データ送受信</b>
-        <div style="font-size: 12px; color: #555; margin-top: 2px;">受け取る側で「受信待ち開始」を押し、表示された4桁の番号を送る側に入力して送信します</div>
+        <div style="font-size: 12px; color: #555; margin-top: 2px;">空欄で「受信待ち」を押すとランダム4桁番号を発行、4桁を入力すると決めた合言葉で受信待ちできます</div>
         <div class="transfer-grid">
             <!-- 受信側パネル -->
             <div class="transfer-panel">
                 <b style="color: #283593;">① データを受け取る（受信側）</b><br>
+                <div style="margin-top: 6px;">
+                    <label for="customReceiveCodeInput" style="font-size: 12.5px;">合言葉4桁（任意）: </label>
+                    <input type="text" id="customReceiveCodeInput" inputmode="numeric" maxlength="4" placeholder="空欄=自動" style="width: 82px; text-align: center; font-weight: bold; letter-spacing: 2px;">
+                </div>
                 <button id="startReceiveBtn" type="button" style="background-color: #3f51b5; color: #fff; border: none; font-weight: bold; margin-top: 6px;">受信待ちを開始する</button>
                 <button id="stopReceiveBtn" type="button" style="background-color: #ffcdd2; color: #b71c1c; border: 1px solid #ef9a9a; font-weight: bold; margin-top: 6px; display: none;">受信待機を終了</button>
                 <div id="receiveCodeArea" style="display: none; margin-top: 6px;">
-                    <div style="font-size: 12px; color: #444;">送る側に入力する4桁番号:</div>
+                    <div style="font-size: 12px; color: #444;">現在の受信4桁番号:</div>
                     <div id="receiveCodeDisplay" class="transfer-code-badge">----</div>
                 </div>
                 <div id="receiveStatusText" class="transfer-status"></div>
@@ -2557,23 +2562,40 @@
             return { csv: csvContent, count: rowCount };
         }
 
-        // --- 端末間ダイレクトデータ送受信（PeerJS / WebRTC・体験版専用ルーム） ---
+        // --- 端末間ダイレクトデータ送受信（PeerJS / WebRTC・体験版専用ルーム・固定合言葉4桁対応） ---
         const PEER_ID_PREFIX = 'gigi-wheel-demo-2026-';
+        const SAVED_PASSCODE_KEY = DEMO_PREFIX + 'wheelSavedTransferCode';
         let receiverPeer = null;
+
+        const customReceiveCodeInput = document.getElementById('customReceiveCodeInput');
+        const savedPasscode = localStorage.getItem(SAVED_PASSCODE_KEY);
+        if (savedPasscode && /^\d{4}$/.test(savedPasscode)) {
+            customReceiveCodeInput.value = savedPasscode;
+        }
 
         document.getElementById('startReceiveBtn').addEventListener('click', () => {
             if (typeof Peer === 'undefined') {
                 alert("通信ライブラリの読み込みに失敗しました。インターネット接続を確認してください。");
                 return;
             }
+            const inputCode = (customReceiveCodeInput.value || "").trim();
+            if (inputCode !== "" && !/^\d{4}$/.test(inputCode)) {
+                alert("合言葉を指定する場合は「4桁の数字」を入力するか、ランダム発行のために空欄にしてください。");
+                return;
+            }
+
+            const code = inputCode !== "" ? inputCode : String(Math.floor(1000 + Math.random() * 9000));
+            if (inputCode !== "") {
+                localStorage.setItem(SAVED_PASSCODE_KEY, code);
+            }
+
             if (receiverPeer) {
                 try { receiverPeer.destroy(); } catch (e) {}
                 receiverPeer = null;
             }
 
-            const code = String(Math.floor(1000 + Math.random() * 9000));
             const statusEl = document.getElementById('receiveStatusText');
-            statusEl.textContent = "通信準備中...";
+            statusEl.textContent = `番号 [${code}] で受信待機を準備中...`;
 
             receiverPeer = new Peer(PEER_ID_PREFIX + code);
 
@@ -2599,7 +2621,11 @@
 
             receiverPeer.on('error', (err) => {
                 console.error(err);
-                statusEl.textContent = "通信エラーが発生しました。再度お試しください。";
+                if (err && err.type === 'unavailable-id') {
+                    statusEl.textContent = `番号 [${code}] は現在使用中です。別の4桁番号をお試しください。`;
+                } else {
+                    statusEl.textContent = "通信エラーが発生しました。再度お試しください。";
+                }
             });
         });
 
@@ -2613,6 +2639,76 @@
             document.getElementById('stopReceiveBtn').style.display = 'none';
             document.getElementById('receiveStatusText').textContent = "受信待機を終了しました。";
         });
+
+        function attemptDirectSend(code, csv, count, retryLeft = 1) {
+            const statusEl = document.getElementById('sendStatusText');
+            statusEl.textContent = retryLeft === 1 ? `番号 [${code}] に接続中...` : `番号 [${code}] に再接続中...`;
+
+            const senderPeer = new Peer();
+            let isCompleted = false;
+            let timerId = null;
+
+            const cleanupPeer = () => {
+                if (timerId) {
+                    clearTimeout(timerId);
+                    timerId = null;
+                }
+                try { senderPeer.destroy(); } catch (e) {}
+            };
+
+            senderPeer.on('open', () => {
+                const conn = senderPeer.connect(PEER_ID_PREFIX + code, { reliable: true });
+
+                conn.on('open', () => {
+                    statusEl.textContent = `${count} 件のデータを送信中...`;
+                    conn.send({
+                        type: 'wheel_csv_transfer',
+                        csv: csv,
+                        count: count
+                    });
+                });
+
+                conn.on('data', (res) => {
+                    if (res && res.type === 'ack') {
+                        isCompleted = true;
+                        statusEl.textContent = `✓ ${res.count} 件の送信が完了しました！`;
+                        alert(`相手の体験版ダッシュボードへ ${res.count} 件のデータを送信完了しました！`);
+                        setTimeout(cleanupPeer, 500);
+                    }
+                });
+
+                conn.on('error', (err) => {
+                    console.error(err);
+                    cleanupPeer();
+                    if (!isCompleted && retryLeft > 0) {
+                        attemptDirectSend(code, csv, count, retryLeft - 1);
+                    } else if (!isCompleted) {
+                        statusEl.textContent = "送信エラー：受信側が待機中か確認して再試行してください。";
+                    }
+                });
+
+                timerId = setTimeout(() => {
+                    if (!isCompleted) {
+                        cleanupPeer();
+                        if (retryLeft > 0) {
+                            attemptDirectSend(code, csv, count, retryLeft - 1);
+                        } else {
+                            statusEl.textContent = "接続タイムアウト：アプリ切替後は受信側が待機中か確認してください。";
+                        }
+                    }
+                }, 9000);
+            });
+
+            senderPeer.on('error', (err) => {
+                console.error(err);
+                cleanupPeer();
+                if (!isCompleted && retryLeft > 0) {
+                    setTimeout(() => attemptDirectSend(code, csv, count, retryLeft - 1), 800);
+                } else if (!isCompleted) {
+                    statusEl.textContent = "相手が見つかりません。受信側で「受信待ちを開始する」を押してからお試しください。";
+                }
+            });
+        }
 
         document.getElementById('execDirectSendBtn').addEventListener('click', () => {
             if (typeof Peer === 'undefined') {
@@ -2632,49 +2728,7 @@
                 return;
             }
 
-            const statusEl = document.getElementById('sendStatusText');
-            statusEl.textContent = `番号 [${code}] に接続中...`;
-
-            const senderPeer = new Peer();
-            senderPeer.on('open', () => {
-                const conn = senderPeer.connect(PEER_ID_PREFIX + code, { reliable: true });
-                let isCompleted = false;
-
-                conn.on('open', () => {
-                    statusEl.textContent = `${count} 件のデータを送信中...`;
-                    conn.send({
-                        type: 'wheel_csv_transfer',
-                        csv: csv,
-                        count: count
-                    });
-                });
-
-                conn.on('data', (res) => {
-                    if (res && res.type === 'ack') {
-                        isCompleted = true;
-                        statusEl.textContent = `✓ ${res.count} 件の送信が完了しました！`;
-                        alert(`相手の体験版ダッシュボードへ ${res.count} 件のデータを送信完了しました！`);
-                        setTimeout(() => { try { senderPeer.destroy(); } catch (e) {} }, 500);
-                    }
-                });
-
-                conn.on('error', (err) => {
-                    console.error(err);
-                    statusEl.textContent = "送信エラーが発生しました。";
-                });
-
-                setTimeout(() => {
-                    if (!isCompleted) {
-                        statusEl.textContent = "接続タイムアウト：4桁番号を確認してください。";
-                        try { senderPeer.destroy(); } catch (e) {}
-                    }
-                }, 12000);
-            });
-
-            senderPeer.on('error', (err) => {
-                console.error(err);
-                statusEl.textContent = "相手が見つかりません。受信側が待機中か確認してください。";
-            });
+            attemptDirectSend(code, csv, count, 1);
         });
 
         // --- 選択日CSVワンタッチコピー ---
