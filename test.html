@@ -100,6 +100,21 @@
             box-sizing: border-box;
         }
 
+        
+        /* PC用レイアウト：メモ入力とメモ検索を横並び */
+        body.pc-layout .pc-memo-row {
+            display: flex;
+            gap: 16px;
+            align-items: stretch;
+            margin-top: 12px;
+        }
+        body.pc-layout .pc-memo-row > .diary-box,
+        body.pc-layout .pc-memo-row > .tag-search-box {
+            flex: 1;
+            min-width: 0;
+            margin-top: 0;
+        }
+
         #statsContainer { margin-top: 15px; font-size: 15px; background-color: #f9f9f9; padding: 12px 18px; border-radius: 8px; display: inline-block; text-align: left; border: 1px solid #e0e0e0; line-height: 1.8; width: 100%; max-width: 610px; box-sizing: border-box; }
         .device-box { background: #e3f2fd; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #90caf9; }
         .birthday-row { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #90caf9; font-size: 14px; }
@@ -477,7 +492,7 @@
         <button id="connectBtn" style="background-color: #bbdefb; font-weight: bold; margin-top: 6px;">Bluetooth 接続</button>
         <button id="disconnectBtn" style="background-color: #ffcdd2; font-weight: bold; margin-top: 6px; display: none;">Bluetooth 切断</button>
         <br>
-        <button id="addDeviceBtn" style="font-size: 13px; padding: 6px 10px; margin-top: 6px;">＋ 新規個体を手持追加</button>
+        <button id="addDeviceBtn" style="font-size: 13px; padding: 6px 10px; margin-top: 6px;">＋ 新規個体を手動追加</button>
         <button id="renameBtn" style="font-size: 13px; padding: 6px 10px; margin-top: 6px;">個体名（表示名）を変更</button>
         
         <div class="birthday-row">
@@ -568,7 +583,8 @@
         平均速度: <span id="avgSpeed">--</span> cm/s<br>
         総回転数: <span id="totalRpm">-- 回</span><br>
 
-        <div class="diary-box">
+        <div class="pc-memo-row">
+            <div class="diary-box">
             <div class="diary-header">
                 <b style="color: #6a1b9a;">📝 今日のメモ・日記（<span id="diaryTargetDateLabel">--</span>）</b>
                 <span id="diaryCharCount" style="font-size: 12px; color: #666;">0 / 120文字</span>
@@ -593,6 +609,7 @@
             </div>
             <div id="tagCloudContainer" class="tag-cloud"></div>
             <div id="tagSearchResults" class="tag-results-list"></div>
+        </div>
         </div>
 
         <div class="date-controls date-controls-inline">
@@ -822,7 +839,7 @@
             }
             if (list.length === 0) {
                 list = ['GIGI-01'];
-                localStorage.setItem('demo_demo_wheelData_GIGI-01', JSON.stringify([]));
+                localStorage.setItem('demo_wheelData_GIGI-01', JSON.stringify([]));
             }
             return list;
         }
