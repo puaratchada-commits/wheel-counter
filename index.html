@@ -101,6 +101,28 @@
         }
 
         
+        
+        /* PC用レイアウト：選択個体・日の確定データ と 時刻別詳細 を横並び */
+        body.pc-layout .pc-stats-top-row {
+            display: flex;
+            gap: 24px;
+            align-items: flex-start;
+            flex-wrap: wrap;
+        }
+        body.pc-layout .pc-stats-summary {
+            flex: 1;
+            min-width: 260px;
+        }
+        body.pc-layout #hourlyBreakdown {
+            flex: 1.1;
+            min-width: 280px;
+            margin-top: 0 !important;
+            padding-top: 0 !important;
+            padding-left: 20px;
+            border-top: none !important;
+            border-left: 1px dashed #ccc;
+        }
+
         /* PC用レイアウト：メモ入力とメモ検索を横並び */
         body.pc-layout .pc-memo-row {
             display: flex;
@@ -562,7 +584,9 @@
     </div>
 
     <div id="statsContainer">
-        <b>【選択個体・日の確定データ】</b><br>
+        <div class="pc-stats-top-row">
+            <div class="pc-stats-summary">
+                <b>【選択個体・日の確定データ】</b><br>
         対象個体: <span id="displayDeviceName" style="color: #d32f2f; font-weight: bold;">--</span><br>
         対象日付: <span id="displayDate" style="color: #1976d2; font-weight: bold;">--</span><br>
         🐹 年齢（対象日時点）: <span id="displayAgeAtDate" style="color: #6a1b9a; font-weight: bold;">未設定</span><br>
@@ -577,6 +601,9 @@
         総運動時間: <span id="totalDuration">--</span> 分<br>
         平均速度: <span id="avgSpeed">--</span> cm/s<br>
         総回転数: <span id="totalRpm">-- 回</span><br>
+            </div>
+            <div id="hourlyBreakdown" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #ccc; font-size: 13.5px; color: #444; text-align: left; line-height: 1.6;"></div>
+        </div>
 
         <div class="pc-memo-row">
             <div class="diary-box">
@@ -613,8 +640,7 @@
             <button id="nextDayBtnBottom" type="button">翌日 ▶</button>
             <button id="resetBtnBottom" type="button">最新に戻る</button>
         </div>
-        
-        <div id="hourlyBreakdown" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #ccc; font-size: 13.5px; color: #444; text-align: left; line-height: 1.6;"></div>
+    
     </div>
 
     <div class="accumulated-box">
@@ -1855,4 +1881,3 @@
     </script>
 </body>
 </html>
-index.html を表示しています。
