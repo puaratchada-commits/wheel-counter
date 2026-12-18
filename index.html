@@ -553,7 +553,7 @@
             <button id="resetBtnBottom" type="button">最新に戻る</button>
         </div>
         
-        <!-- 時刻別詳細（回転数＆運動時間）表示エリア -->
+        <!-- 時刻別詳細（回転数・運動時間・走行距離）表示エリア -->
         <div id="hourlyBreakdown" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #ccc; font-size: 13.5px; color: #444; text-align: left; line-height: 1.6;">
             <!-- ここに時刻別データがJSで挿入されます -->
         </div>
@@ -1617,17 +1617,24 @@
             hourlyChart.data.datasets[0].data = hourlyData;
             hourlyChart.update('none');
 
-            let breakdownHTML = "<b style='display:block; margin-bottom:6px;'>【時刻別 回転数・運動時間】</b>";
+            let breakdownHTML = "<b style='display:block; margin-bottom:6px;'>【時刻別 回転数・運動時間・走行距離】</b>";
             let hasDetail = false;
+            const hasDiameter = (record.diameter && record.diameter > 0);
             for (let i = 0; i < 24; i++) {
                 if (hourlyData[i] > 0) {
                     hasDetail = true;
                     let durText = formatDuration(hourlyDurData[i] || 0);
+                    let distHTML = "";
+                    if (hasDiameter) {
+                        const distMeter = (hourlyData[i] * Math.PI * (record.diameter / 100)).toFixed(1);
+                        distHTML = `<div style="width: 82px; text-align: right; color: #00796b; font-weight: bold;">${Number(distMeter).toLocaleString()} m</div>`;
+                    }
                     breakdownHTML += `<div style="display: flex; align-items: center; margin-bottom: 2px; font-variant-numeric: tabular-nums;">
                         <div style="width: 40px; text-align: right;">${hLabelsShort[i]}</div>
                         <div style="width: 15px; text-align: center;">:</div>
                         <div style="width: 75px; text-align: right;">${hourlyData[i].toLocaleString()}回</div>
-                        <div style="margin-left: 12px; color: #555;">（${durText}）</div>
+                        <div style="width: 90px; margin-left: 10px; color: #555;">（${durText}）</div>
+                        ${distHTML}
                     </div>`;
                 }
             }
