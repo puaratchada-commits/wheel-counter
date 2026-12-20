@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ハムスター回し車ダッシュボード</title>
+  <!-- Tailwind CSS (デザイン用) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts (Inter & Noto Sans JP) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
+  <!-- Chart.js (グラフ描画用) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- PeerJS (P2Pデータ直接送受信・WebRTC用) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #fffbf5;
+      color: #44403c;
+    }
+    /* スクロールバーの微調整 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* トーストアニメーション */
+    @keyframes slideInUp {
+      from { transform: translateY(100%); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .toast-enter {
+      animation: slideInUp 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ヘッダー -->
+  <header class="bg-white border-b border-amber-100 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-2xl shadow-inner">
+          🐹
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold text-stone-800 leading-tight">
+            ハムスター回し車ダッシュボード
+          </h1>
+          <p class="text-xs text-stone-500">手入力・複数管理・P2Pデータ同期対応</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="openSyncModalBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-sm font-medium transition cursor-pointer">
+          <span>📡</span>
+          <span>データ同期・送受信</span>
+        </button>
+        <button id="openAddHamsterBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-medium shadow-sm transition cursor-pointer">
+          <span>＋</span>
+          <span>ハムちゃん追加</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ハムスター切り替えタブ -->
+    <div class="max-w-6xl mx-auto px-4 pb-2">
+      <div id="hamsterTabs" class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+        <!-- JSで動的に生成 -->
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
+
+    <!-- ハムスター未登録時の表示 -->
+    <section id="emptyState" class="hidden bg-white rounded-3xl border border-amber-100 p-10 text-center shadow-sm">
+      <div class="text-5xl mb-3">🌻</div>
+      <h2 class="text-lg font-bold text-stone-800 mb-2">ハムスターが登録されていません</h2>
+      <p class="text-sm text-stone-500 mb-6">「ハムちゃん追加」ボタンから、名前・回し車の直径・誕生日を登録して記録を始めましょう。</p>
+      <button onclick="openHamsterModal('add')" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-medium text-sm shadow-sm transition cursor-pointer">
+        最初のハムスターを登録する
+      </button>
+    </section>
+
+    <!-- ダッシュボード本体 -->
+    <div id="dashboardContent" class="space-y-6">
+
+      <!-- プロフィールカード -->
+      <section class="bg-white rounded-3xl border border-amber-100 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-100 to-orange-100 flex items-center justify-center text-3xl shrink-0">
+            🐹
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 id="profileName" class="text-xl font-bold text-stone-800">-</h2>
+              <span id="profileAgeBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                -
+              </span>
+            </div>
+            <div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-stone-600">
+              <span class="inline-flex items-center gap-1">🎡 回し車直径: <strong id="profileDiameter" class="text-stone-800">-</strong> cm（1周 <span id="profileCircumference">-</span> cm）</span>
+              <span class="inline-flex items-center gap-1">🎂 誕生日: <strong id="profileBirthday" class="text-stone-800">-</strong></span>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 self-end sm:self-center">
+          <button id="editProfileBtn" class="px-3.5 py-2 rounded-xl border border-stone-200 hover:bg-stone-50 text-stone-700 text-sm font-medium transition cursor-pointer">
+            ✏️ プロフィール編集
+          </button>
+        </div>
+      </section>
+
+      <!-- KPI・統計サマリー -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- 累計回転数 -->
+        <div class="bg-white rounded-3xl border border-amber-100 p-5 shadow-sm">
+          <div class="flex items-center justify-between text-stone-500 text-xs font-medium mb-2">
+            <span>累計回転数</span>
+            <span class="text-lg">🔄</span>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="kpiTotalRotations" class="text-2xl sm:text-3xl font-bold text-stone-800">0</span>
+            <span class="text-xs text-stone-500">回</span>
+          </div>
+          <p id="kpiTotalDays" class="text-xs text-stone-400 mt-1">記録日数: 0日</p>
+        </div>
+
+        <!-- 累計走行距離 -->
+        <div class="bg-white rounded-3xl border border-emerald-100 p-5 shadow-sm">
+          <div class="flex items-center justify-between text-stone-500 text-xs font-medium mb-2">
+            <span>累計走行距離</span>
+            <span class="text-lg">🏁</span>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="kpiTotalDistance" class="text-2xl sm:text-3xl font-bold text-emerald-700">0.00</span>
+            <span id="kpiTotalDistanceUnit" class="text-xs text-stone-500">km</span>
+          </div>
+          <p id="kpiAvgDistance" class="text-xs text-stone-400 mt-1">1日平均: 0 m</p>
+        </div>
+
+        <!-- 1日の最高回転数 -->
+        <div class="bg-white rounded-3xl border border-orange-100 p-5 shadow-sm">
+          <div class="flex items-center justify-between text-stone-500 text-xs font-medium mb-2">
+            <span>1日の最高回転数</span>
+            <span class="text-lg">🏆</span>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="kpiMaxRotations" class="text-2xl sm:text-3xl font-bold text-orange-600">0</span>
+            <span class="text-xs text-stone-500">回</span>
+          </div>
+          <p id="kpiMaxRotationsDate" class="text-xs text-stone-400 mt-1">達成日: -</p>
+        </div>
+
+        <!-- 最新体重 -->
+        <div class="bg-white rounded-3xl border border-sky-100 p-5 shadow-sm">
+          <div class="flex items-center justify-between text-stone-500 text-xs font-medium mb-2">
+            <span>最新体重</span>
+            <span class="text-lg">⚖️</span>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="kpiLatestWeight" class="text-2xl sm:text-3xl font-bold text-sky-700">-</span>
+            <span class="text-xs text-stone-500">g</span>
+          </div>
+          <p id="kpiWeightDiff" class="text-xs text-stone-400 mt-1">前回比: -</p>
+        </div>
+      </section>
+
+      <!-- 入力フォーム & グラフ -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- 日々の手動データ入力フォーム -->
+        <section class="lg:col-span-4 bg-white rounded-3xl border border-amber-100 p-5 shadow-sm h-fit">
+          <div class="flex items-center justify-between mb-4">
+            <h3 id="recordFormTitle" class="text-base font-bold text-stone-800 flex items-center gap-1.5">
+              <span>📝</span> 今日の記録を入力
+            </h3>
+            <button id="cancelEditRecordBtn" type="button" class="hidden text-xs text-stone-500 hover:text-stone-800 underline cursor-pointer">
+              編集キャンセル
+            </button>
+          </div>
+
+          <form id="recordForm" class="space-y-4">
+            <div>
+              <label for="recDate" class="block text-xs font-medium text-stone-600 mb-1">日付 <span class="text-rose-500">*</span></label>
+              <input id="recDate" type="date" required class="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 bg-stone-50/50" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="recRotations" class="block text-xs font-medium text-stone-600 mb-1">回転数（回）</label>
+                <input id="recRotations" type="number" min="0" step="1" placeholder="例: 4500" class="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+              </div>
+              <div>
+                <label for="recWeight" class="block text-xs font-medium text-stone-600 mb-1">体重（g）</label>
+                <input id="recWeight" type="number" min="0" step="0.1" placeholder="例: 42.5" class="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+              </div>
+            </div>
+
+            <!-- リアルタイム距離プレビュー -->
+            <div class="rounded-xl bg-emerald-50/70 border border-emerald-100 px-3 py-2 flex items-center justify-between text-xs">
+              <span class="text-emerald-800">計算される走行距離</span>
+              <strong id="recDistancePreview" class="text-emerald-700 text-sm">0 m</strong>
+            </div>
+
+            <div>
+              <label for="recMemo" class="block text-xs font-medium text-stone-600 mb-1">メモ（任意・#ハッシュタグ対応）</label>
+              <textarea id="recMemo" rows="2" placeholder="例: 今日は元気いっぱい！ #元気 #おやつ ブロッコリー" class="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none"></textarea>
+              <!-- 過去に利用したタグの候補 -->
+              <div id="memoTagSuggestionsWrap" class="mt-2 hidden">
+                <div class="text-[11px] text-stone-500 mb-1">過去に利用したタグ:</div>
+                <div id="memoTagSuggestions" class="flex flex-wrap gap-1.5"></div>
+              </div>
+            </div>
+
+            <button id="saveRecordBtn" type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm shadow-sm transition cursor-pointer">
+              記録を保存する
+            </button>
+            <p class="text-[11px] text-stone-400 text-center">
+              ※同じ日付で保存すると上書き更新されます
+            </p>
+          </form>
+        </section>
+
+        <!-- グラフ表示エリア（回転数・距離・体重のみ） -->
+        <section class="lg:col-span-8 bg-white rounded-3xl border border-amber-100 p-5 shadow-sm flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 class="text-base font-bold text-stone-800 flex items-center gap-1.5">
+              <span>📊</span> 推移グラフ
+            </h3>
+
+            <!-- 期間フィルター -->
+            <div class="inline-flex rounded-xl bg-stone-100 p-1 text-xs font-medium" id="rangeFilterGroup">
+              <button data-range="7" class="range-btn px-3 py-1.5 rounded-lg transition cursor-pointer">直近7日</button>
+              <button data-range="30" class="range-btn px-3 py-1.5 rounded-lg bg-white text-stone-800 shadow-sm transition cursor-pointer">直近30日</button>
+              <button data-range="all" class="range-btn px-3 py-1.5 rounded-lg transition cursor-pointer">全期間</button>
+            </div>
+          </div>
+
+          <!-- 3種類のグラフカード -->
+          <div class="space-y-5">
+            <!-- 回転数グラフ -->
+            <div class="rounded-2xl border border-stone-100 bg-stone-50/40 p-3.5">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold text-amber-700">🔄 回転数（回）</span>
+              </div>
+              <div class="relative h-48 w-full">
+                <canvas id="rotationsChart"></canvas>
+              </div>
+            </div>
+
+            <!-- 距離グラフ -->
+            <div class="rounded-2xl border border-stone-100 bg-stone-50/40 p-3.5">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold text-emerald-700">🏁 走行距離（km）</span>
+              </div>
+              <div class="relative h-48 w-full">
+                <canvas id="distanceChart"></canvas>
+              </div>
+            </div>
+
+            <!-- 体重グラフ -->
+            <div class="rounded-2xl border border-stone-100 bg-stone-50/40 p-3.5">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold text-sky-700">⚖️ 体重（g）</span>
+              </div>
+              <div class="relative h-48 w-full">
+                <canvas id="weightChart"></canvas>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 記録一覧テーブル -->
+      <section class="bg-white rounded-3xl border border-amber-100 p-5 shadow-sm">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-2">
+            <h3 class="text-base font-bold text-stone-800 flex items-center gap-1.5">
+              <span>📋</span> 記録一覧
+            </h3>
+            <span id="recordsCountLabel" class="text-xs text-stone-500">0件</span>
+          </div>
+
+          <!-- ハッシュタグ・キーワード検索 -->
+          <div class="relative w-full md:w-72">
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-xs pointer-events-none">🔍</span>
+            <input id="historySearchInput" type="text" placeholder="メモや #タグ で検索..." class="w-full rounded-xl border border-stone-200 bg-stone-50/70 pl-8 pr-8 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+            <button id="clearSearchBtn" type="button" title="検索をクリア" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-stone-200 hover:bg-stone-300 text-stone-600 text-xs flex items-center justify-center cursor-pointer">✕</button>
+          </div>
+        </div>
+
+        <!-- ハッシュタグ絞り込みチップ -->
+        <div id="filterTagsWrap" class="hidden mb-4 pb-3 border-b border-stone-100">
+          <div id="filterTagsContainer" class="flex flex-wrap items-center gap-1.5"></div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-stone-200 text-xs text-stone-500">
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap">日付</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap text-right">回転数</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap text-right">距離</th>
+                <th class="py-2.5 px-3 font-medium whitespace-nowrap text-right">体重</th>
+                <th class="py-2.5 px-3 font-medium">メモ</th>
+                <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">操作</th>
+              </tr>
+            </thead>
+            <tbody id="recordsTableBody" class="divide-y divide-stone-100">
+              <!-- JSで描画 -->
+            </tbody>
+          </table>
+        </div>
+        <div id="noRecordsMessage" class="hidden py-8 text-center text-sm text-stone-400">
+          まだ記録がありません。上のフォームから入力してください。
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- フッター -->
+  <footer class="py-6 text-center text-xs text-stone-400">
+    データはブラウザの localStorage に自動保存されます。定期的なバックアップや他端末への送信は「データ同期・送受信」から行えます。
+  </footer>
+
+  <!-- モーダル1: ハムスター追加・編集 -->
+  <div id="hamsterModal" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-xl border border-amber-100">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="hamsterModalTitle" class="text-lg font-bold text-stone-800">ハムちゃん登録</h3>
+        <button onclick="closeHamsterModal()" class="w-8 h-8 rounded-full hover:bg-stone-100 text-stone-500 flex items-center justify-center cursor-pointer">✕</button>
+      </div>
+
+      <form id="hamsterForm" class="space-y-4">
+        <input type="hidden" id="hamsterFormMode" value="add" />
+        <input type="hidden" id="hamsterIdInput" value="" />
+
+        <div>
+          <label for="hamName" class="block text-xs font-medium text-stone-600 mb-1">名前 <span class="text-rose-500">*</span></label>
+          <input id="hamName" type="text" required placeholder="例: もなか" class="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+        </div>
+
+        <div>
+          <label for="hamDiameter" class="block text-xs font-medium text-stone-600 mb-1">回し車の直径（cm） <span class="text-rose-500">*</span></label>
+          <input id="hamDiameter" type="number" required min="1" step="0.1" placeholder="例: 21" class="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+          <p class="text-[11px] text-stone-400 mt-1">よく使われるサイズ: ジャンガリアン 15〜17cm / ゴールデン 21〜25cm</p>
+        </div>
+
+        <div>
+          <label for="hamBirthday" class="block text-xs font-medium text-stone-600 mb-1">誕生日（お迎え日でも可） <span class="text-rose-500">*</span></label>
+          <input id="hamBirthday" type="date" required class="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+        </div>
+
+        <div class="pt-2 flex items-center justify-between gap-3">
+          <button id="deleteHamsterBtn" type="button" class="hidden px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-medium transition cursor-pointer">
+            削除
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" onclick="closeHamsterModal()" class="px-4 py-2.5 rounded-xl border border-stone-200 hover:bg-stone-50 text-stone-600 text-sm font-medium transition cursor-pointer">
+              キャンセル
+            </button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold shadow-sm transition cursor-pointer">
+              保存
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- モーダル2: データ同期・送受信 (P2P / JSON) -->
+  <div id="syncModal" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-xl border border-sky-100 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-stone-800 flex items-center gap-2">
+          <span>📡</span> データ同期・送受信
+        </h3>
+        <button onclick="closeSyncModal()" class="w-8 h-8 rounded-full hover:bg-stone-100 text-stone-500 flex items-center justify-center cursor-pointer">✕</button>
+      </div>
+
+      <!-- モード切り替え -->
+      <div class="space-y-5">
+        <!-- P2P 直接送受信 -->
+        <div class="rounded-2xl border border-sky-100 bg-sky-50/40 p-4 space-y-4">
+          <div>
+            <h4 class="text-sm font-bold text-sky-900">1. ネット経由で他端末へ直接送受信（PeerJS / WebRTC）</h4>
+            <p class="text-xs text-sky-700/80 mt-0.5">
+              サーバーに保存せず端末同士で直接やり取りします。受信側で「受信IDを発行」し、送信側にそのIDを入力して送信してください。
+            </p>
+          </div>
+
+          <!-- 取り込み方法 -->
+          <div class="flex flex-wrap items-center gap-4 text-xs bg-white rounded-xl p-2.5 border border-sky-100">
+            <span class="font-medium text-stone-600">受信時の反映方法:</span>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input type="radio" name="importMode" value="merge" checked class="accent-sky-600" />
+              <span>マージ（既存データと統合）</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input type="radio" name="importMode" value="overwrite" class="accent-sky-600" />
+              <span>上書き（すべて置き換え）</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <!-- 受信側 -->
+            <div class="bg-white rounded-xl p-3.5 border border-stone-200 space-y-2.5">
+              <div class="text-xs font-bold text-stone-700">📥 受信する側（もらう端末）</div>
+              <button id="startReceiveBtn" type="button" class="w-full py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition cursor-pointer">
+                受信IDを発行して待機
+              </button>
+              <div id="myPeerIdBox" class="hidden space-y-1.5">
+                <div class="text-[11px] text-stone-500">あなたの受信ID:</div>
+                <div class="flex items-center gap-1.5">
+                  <input id="myPeerIdInput" type="text" readonly class="w-full rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-xs font-mono" />
+                  <button id="copyPeerIdBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium shrink-0 cursor-pointer">
+                    コピー
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 送信側 -->
+            <div class="bg-white rounded-xl p-3.5 border border-stone-200 space-y-2.5">
+              <div class="text-xs font-bold text-stone-700">📤 送信する側（送る端末）</div>
+              <input id="targetPeerIdInput" type="text" placeholder="相手の受信IDを入力" class="w-full rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-400" />
+              <button id="sendDataBtn" type="button" class="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition cursor-pointer">
+                全データを送信する
+              </button>
+            </div>
+          </div>
+
+          <div id="p2pStatus" class="text-xs text-stone-600 bg-white rounded-xl px-3 py-2 border border-stone-200">
+            ステータス: 待機中
+          </div>
+        </div>
+
+        <!-- JSONバックアップ (サブ手段) -->
+        <div class="rounded-2xl border border-stone-200 bg-stone-50/60 p-4 space-y-3">
+          <div>
+            <h4 class="text-sm font-bold text-stone-800">2. JSONファイルでバックアップ / 復元</h4>
+            <p class="text-xs text-stone-500 mt-0.5">
+              通信がうまくいかない場合や、定期バックアップとして利用できます。
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button id="exportJsonBtn" type="button" class="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-900 text-white text-xs font-medium transition cursor-pointer">
+              💾 JSONを書き出す（保存）
+            </button>
+            <label class="px-4 py-2 rounded-xl bg-white hover:bg-stone-100 text-stone-700 border border-stone-300 text-xs font-medium transition cursor-pointer">
+              📂 JSONを読み込む
+              <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================
+    // 定数・状態管理
+    // =========================================================
+    const STORAGE_KEY = 'hamster_wheel_dashboard_v1';
+
+    let appState = {
+      activeHamsterId: null,
+      hamsters: [] // { id, name, diameter, birthday, records: [{ date, rotations, weight, memo }] }
+    };
+
+    let currentChartRange = '30'; // '7' | '30' | 'all'
+    let currentSearchQuery = '';
+    let activeTagFilter = '';
+    let charts = {
+      rotations: null,
+      distance: null,
+      weight: null
+    };
+
+    // PeerJS用
+    let peerInstance = null;
+
+    // =========================================================
+    // 初期化
+    // =========================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      bindEvents();
+
+      // 今日の日付をフォーム初期値に設定
+      document.getElementById('recDate').value = getTodayStr();
+
+      renderAll();
+    });
+
+    function getTodayStr() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function generateId(prefix = 'ham') {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    }
+
+    // =========================================================
+    // localStorage 読み書き
+    // =========================================================
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.hamsters)) {
+            appState = parsed;
+            if (appState.hamsters.length > 0 && !appState.hamsters.some(h => h.id === appState.activeHamsterId)) {
+              appState.activeHamsterId = appState.hamsters[0].id;
+            }
+            return;
+          }
+        }
+      } catch (e) {
+        console.error('データの読み込みに失敗しました:', e);
+      }
+
+      // 初回訪問時はすぐ使い勝手がわかるようにサンプルデータを1匹登録
+      const today = new Date();
+      const sampleRecords = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(today);
+        d.setDate(today.getDate() - i);
+        const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const sampleMemos = [
+          'お迎えして初測定 #体重測定 #元気',
+          '回し車が絶好調！ #元気',
+          'ケージをきれいにしたよ #掃除',
+          'ブロッコリーをあげた #おやつ #元気',
+          'たくさん走った日 #元気',
+          '体重も順調に安定 #体重測定 #おやつ',
+          'サンプルデータです。編集・削除して使ってください。 #元気 #掃除'
+        ];
+        sampleRecords.push({
+          date: ds,
+          rotations: [3200, 4150, 3890, 5120, 4680, 4300, 4950][6 - i],
+          weight: Number((41.2 + (6 - i) * 0.15).toFixed(1)),
+          memo: sampleMemos[6 - i]
+        });
+      }
+
+      const sampleHamster = {
+        id: generateId('ham'),
+        name: 'もなか（サンプル）',
+        diameter: 17,
+        birthday: '2026-04-01',
+        records: sampleRecords
+      };
+
+      appState = {
+        activeHamsterId: sampleHamster.id,
+        hamsters: [sampleHamster]
+      };
+      saveState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.error('保存エラー:', e);
+        showToast('ブラウザへの保存に失敗しました', 'error');
+      }
+    }
+
+    function getActiveHamster() {
+      return appState.hamsters.find(h => h.id === appState.activeHamsterId) || null;
+    }
+
+    // =========================================================
+    // イベント登録
+    // =========================================================
+    function bindEvents() {
+      // ハムスター追加・編集
+      document.getElementById('openAddHamsterBtn').addEventListener('click', () => openHamsterModal('add'));
+      document.getElementById('editProfileBtn').addEventListener('click', () => openHamsterModal('edit'));
+      document.getElementById('hamsterForm').addEventListener('submit', handleHamsterSubmit);
+      document.getElementById('deleteHamsterBtn').addEventListener('click', handleDeleteHamster);
+
+      // 記録フォーム
+      document.getElementById('recordForm').addEventListener('submit', handleRecordSubmit);
+      document.getElementById('recRotations').addEventListener('input', updateDistancePreview);
+      document.getElementById('cancelEditRecordBtn').addEventListener('click', resetRecordForm);
+
+      // 履歴・ハッシュタグ検索
+      const searchInput = document.getElementById('historySearchInput');
+      const clearBtn = document.getElementById('clearSearchBtn');
+      searchInput.addEventListener('input', (e) => {
+        currentSearchQuery = e.target.value.trim();
+        activeTagFilter = ''; // 手入力時はチップ選択を解除
+        clearBtn.classList.toggle('hidden', !currentSearchQuery);
+        const ham = getActiveHamster();
+        if (ham) {
+          renderFilterTags(ham);
+          renderRecordsTable(ham);
+        }
+      });
+      clearBtn.addEventListener('click', () => {
+        clearSearchFilter();
+      });
+
+      // グラフ期間フィルター
+      document.querySelectorAll('.range-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          currentChartRange = btn.dataset.range;
+          document.querySelectorAll('.range-btn').forEach(b => {
+            b.classList.remove('bg-white', 'text-stone-800', 'shadow-sm');
+          });
+          btn.classList.add('bg-white', 'text-stone-800', 'shadow-sm');
+          renderCharts();
+        });
+      });
+
+      // 同期モーダル
+      document.getElementById('openSyncModalBtn').addEventListener('click', () => {
+        document.getElementById('syncModal').classList.remove('hidden');
+      });
+      document.getElementById('startReceiveBtn').addEventListener('click', startP2PReceive);
+      document.getElementById('copyPeerIdBtn').addEventListener('click', copyPeerId);
+      document.getElementById('sendDataBtn').addEventListener('click', startP2PSend);
+      document.getElementById('exportJsonBtn').addEventListener('click', exportJson);
+      document.getElementById('importJsonInput').addEventListener('change', importJson);
+    }
+
+    // =========================================================
+    // 計算ヘルパー
+    // =========================================================
+    // 回転数と直径(cm)から距離(m)を計算
+    function calcDistanceMeters(rotations, diameterCm) {
+      if (!rotations || !diameterCm) return 0;
+      const circumferenceMeters = (Number(diameterCm) * Math.PI) / 100;
+      return Number(rotations) * circumferenceMeters;
+    }
+
+    function formatDistance(meters) {
+      if (meters >= 1000) {
+        return { value: (meters / 1000).toFixed(2), unit: 'km' };
+      }
+      return { value: Math.round(meters).toLocaleString(), unit: 'm' };
+    }
+
+    // 誕生日から年齢・生後日数を計算
+    function calcAgeText(birthdayStr) {
+      if (!birthdayStr) return '誕生日未設定';
+      const birth = new Date(birthdayStr + 'T00:00:00');
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+      const diffMs = today - birth;
+      const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+      if (diffDays < 0) return 'もうすぐ誕生日';
+
+      let years = today.getFullYear() - birth.getFullYear();
+      let months = today.getMonth() - birth.getMonth();
+      if (today.getDate() < birth.getDate()) {
+        months -= 1;
+      }
+      if (months < 0) {
+        years -= 1;
+        months += 12;
+      }
+
+      if (years > 0) {
+        return `${years}歳${months}ヶ月（生後${diffDays.toLocaleString()}日）`;
+      }
+      return `${months}ヶ月（生後${diffDays.toLocaleString()}日）`;
+    }
+
+    // =========================================================
+    // 画面全体レンダリング
+    // =========================================================
+    function renderHamsterTabs() {
+      const container = document.getElementById('hamsterTabs');
+      if (!container) return;
+      container.innerHTML = '';
+
+      appState.hamsters.forEach(ham => {
+        const isActive = ham.id === appState.activeHamsterId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isActive
+          ? 'px-4 py-1.5 rounded-full text-sm font-bold bg-amber-500 text-white shadow-sm whitespace-nowrap transition cursor-pointer shrink-0'
+          : 'px-4 py-1.5 rounded-full text-sm font-medium bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap transition cursor-pointer shrink-0';
+        btn.textContent = `🐹 ${ham.name}`;
+        btn.addEventListener('click', () => {
+          if (appState.activeHamsterId === ham.id) return;
+          appState.activeHamsterId = ham.id;
+          activeTagFilter = '';
+          currentSearchQuery = '';
+          const searchInput = document.getElementById('historySearchInput');
+          const clearBtn = document.getElementById('clearSearchBtn');
+          if (searchInput) searchInput.value = '';
+          if (clearBtn) clearBtn.classList.add('hidden');
+          saveState();
+          resetRecordForm();
+          renderAll();
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function renderAll() {
+      renderHamsterTabs();
+
+      const ham = getActiveHamster();
+      const emptyState = document.getElementById('emptyState');
+      const dashboard = document.getElementById('dashboardContent');
+
+      if (!ham) {
+        emptyState.classList.remove('hidden');
+        dashboard.classList.add('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      dashboard.classList.remove('hidden');
+
+      renderProfile(ham);
+      renderKPIs(ham);
+      updateDistancePreview();
+      renderCharts();
+      renderMemoTagSuggestions();
+      renderFilterTags(ham);
+      renderRecordsTable(ham);
+    }
+
+    // =========================================================
+    // ハッシュタグ抽出・サジェスト・検索フィルター
+    // =========================================================
+    const HASHTAG_REGEX = /#[^\s#、。，,]+/g;
+
+    function extractTagsFromText(text) {
+      if (!text) return [];
+      const matches = text.match(HASHTAG_REGEX);
+      return matches ? matches : [];
+    }
+
+    // 全ハムスター（または選択中）からユニークなタグと出現回数を取得
+    function getUniqueTagsWithCount(hamOnly = false) {
+      const counts = new Map();
+      const targetHamsters = hamOnly && getActiveHamster() ? [getActiveHamster()] : appState.hamsters;
+      targetHamsters.forEach(h => {
+        (h.records || []).forEach(r => {
+          const tags = new Set(extractTagsFromText(r.memo));
+          tags.forEach(tag => {
+            counts.set(tag, (counts.get(tag) || 0) + 1);
+          });
+        });
+      });
+      return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    }
+
+    function renderMemoTagSuggestions() {
+      const wrap = document.getElementById('memoTagSuggestionsWrap');
+      const container = document.getElementById('memoTagSuggestions');
+      if (!wrap || !container) return;
+
+      const tags = getUniqueTagsWithCount(false);
+      container.innerHTML = '';
+      if (tags.length === 0) {
+        wrap.classList.add('hidden');
+        return;
+      }
+
+      wrap.classList.remove('hidden');
+      tags.forEach(([tag]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition cursor-pointer';
+        btn.textContent = tag;
+        btn.addEventListener('click', () => appendTagToMemo(tag));
+        container.appendChild(btn);
+      });
+    }
+
+    function appendTagToMemo(tag) {
+      const memoEl = document.getElementById('recMemo');
+      const current = memoEl.value;
+      const existingTags = extractTagsFromText(current);
+      if (existingTags.includes(tag)) {
+        showToast(`${tag} はすでに入力されています`, 'info');
+        return;
+      }
+      const spacer = current.length > 0 && !current.endsWith(' ') && !current.endsWith('\n') ? ' ' : '';
+      memoEl.value = `${current}${spacer}${tag} `;
+      memoEl.focus();
+    }
+
+    function renderFilterTags(ham) {
+      const wrap = document.getElementById('filterTagsWrap');
+      const container = document.getElementById('filterTagsContainer');
+      if (!wrap || !container) return;
+
+      const tags = getUniqueTagsWithCount(true);
+      container.innerHTML = '';
+      if (tags.length === 0) {
+        wrap.classList.add('hidden');
+        return;
+      }
+
+      wrap.classList.remove('hidden');
+
+      // 「すべて」ボタン
+      const allActive = !activeTagFilter && !currentSearchQuery;
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = allActive
+        ? 'px-3 py-1 rounded-full text-xs font-bold bg-stone-800 text-white shadow-xs transition cursor-pointer'
+        : 'px-3 py-1 rounded-full text-xs font-medium bg-stone-100 hover:bg-stone-200 text-stone-600 transition cursor-pointer';
+      allBtn.textContent = 'すべて';
+      allBtn.addEventListener('click', clearSearchFilter);
+      container.appendChild(allBtn);
+
+      tags.forEach(([tag, count]) => {
+        const isActive = activeTagFilter === tag;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isActive
+          ? 'px-3 py-1 rounded-full text-xs font-bold bg-amber-500 text-white shadow-xs transition cursor-pointer'
+          : 'px-3 py-1 rounded-full text-xs font-medium bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition cursor-pointer';
+        btn.textContent = `${tag} (${count})`;
+        btn.addEventListener('click', () => applyTagFilter(tag));
+        container.appendChild(btn);
+      });
+    }
+
+    function applyTagFilter(tag) {
+      activeTagFilter = tag;
+      currentSearchQuery = tag;
+      const input = document.getElementById('historySearchInput');
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (input) input.value = tag;
+      if (clearBtn) clearBtn.classList.remove('hidden');
+      const ham = getActiveHamster();
+      if (ham) {
+        renderFilterTags(ham);
+        renderRecordsTable(ham);
+      }
+      document.getElementById('recordsTableBody').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function clearSearchFilter() {
+      activeTagFilter = '';
+      currentSearchQuery = '';
+      const input = document.getElementById('historySearchInput');
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (input) input.value = '';
+      if (clearBtn) clearBtn.classList.add('hidden');
+      const ham = getActiveHamster();
+      if (ham) {
+        renderFilterTags(ham);
+        renderRecordsTable(ham);
+      }
+    }
+
+    function formatMemoWithTags(memo) {
+      if (!memo) return '';
+      const escaped = escapeHtml(memo);
+      return escaped.replace(/#[^\s#、。，,]+/g, (match) => {
+        const safeTag = match.replace(/'/g, "\\'");
+        return `<button type="button" onclick="applyTagFilter('${safeTag}')" class="inline-flex items-center px-1.5 py-0.5 mr-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-medium transition cursor-pointer">${match}</button>`;
+      });
+    }
+
+    function renderProfile(ham) {
+      document.getElementById('profileName').textContent = ham.name;
+      document.getElementById('profileAgeBadge').textContent = calcAgeText(ham.birthday);
+      document.getElementById('profileDiameter').textContent = ham.diameter;
+      document.getElementById('profileCircumference').textContent = (Number(ham.diameter) * Math.PI).toFixed(1);
+      document.getElementById('profileBirthday').textContent = ham.birthday;
+    }
+
+    function renderKPIs(ham) {
+      const records = [...ham.records].sort((a, b) => a.date.localeCompare(b.date));
+
+      let totalRot = 0;
+      let rotDays = 0;
+      let maxRot = -1;
+      let maxRotDate = '-';
+
+      records.forEach(r => {
+        if (r.rotations !== null && r.rotations !== undefined && r.rotations !== '') {
+          const val = Number(r.rotations);
+          totalRot += val;
+          rotDays++;
+          if (val > maxRot) {
+            maxRot = val;
+            maxRotDate = r.date;
+          }
+        }
+      });
+
+      const totalMeters = calcDistanceMeters(totalRot, ham.diameter);
+      const distFmt = formatDistance(totalMeters);
+      const avgMeters = rotDays > 0 ? totalMeters / rotDays : 0;
+
+      document.getElementById('kpiTotalRotations').textContent = totalRot.toLocaleString();
+      document.getElementById('kpiTotalDays').textContent = `記録日数: ${rotDays}日`;
+
+      document.getElementById('kpiTotalDistance').textContent = distFmt.value;
+      document.getElementById('kpiTotalDistanceUnit').textContent = distFmt.unit;
+      document.getElementById('kpiAvgDistance').textContent = `1日平均: ${Math.round(avgMeters).toLocaleString()} m`;
+
+      document.getElementById('kpiMaxRotations').textContent = maxRot >= 0 ? maxRot.toLocaleString() : '0';
+      document.getElementById('kpiMaxRotationsDate').textContent = `達成日: ${maxRotDate}`;
+
+      // 最新体重と前回比
+      const weightRecords = records.filter(r => r.weight !== null && r.weight !== undefined && r.weight !== '');
+      if (weightRecords.length > 0) {
+        const latest = Number(weightRecords[weightRecords.length - 1].weight);
+        document.getElementById('kpiLatestWeight').textContent = latest.toFixed(1);
+
+        if (weightRecords.length >= 2) {
+          const prev = Number(weightRecords[weightRecords.length - 2].weight);
+          const diff = latest - prev;
+          const sign = diff > 0 ? '+' : '';
+          const diffEl = document.getElementById('kpiWeightDiff');
+          diffEl.textContent = `前回比: ${sign}${diff.toFixed(1)} g`;
+          diffEl.className = 'text-xs mt-1 ' + (diff > 0 ? 'text-emerald-600' : diff < 0 ? 'text-rose-500' : 'text-stone-400');
+        } else {
+          const diffEl = document.getElementById('kpiWeightDiff');
+          diffEl.textContent = '前回比: -';
+          diffEl.className = 'text-xs text-stone-400 mt-1';
+        }
+      } else {
+        document.getElementById('kpiLatestWeight').textContent = '-';
+        const diffEl = document.getElementById('kpiWeightDiff');
+        diffEl.textContent = '前回比: -';
+        diffEl.className = 'text-xs text-stone-400 mt-1';
+      }
+    }
+
+    function updateDistancePreview() {
+      const ham = getActiveHamster();
+      const rot = Number(document.getElementById('recRotations').value) || 0;
+      const meters = ham ? calcDistanceMeters(rot, ham.diameter) : 0;
+      const fmt = formatDistance(meters);
+      document.getElementById('recDistancePreview').textContent = `${fmt.value} ${fmt.unit}`;
+    }
+
+    // =========================================================
+    // 記録の追加・編集・削除
+    // =========================================================
+    function handleRecordSubmit(e) {
+      e.preventDefault();
+      const ham = getActiveHamster();
+      if (!ham) return;
+
+      const date = document.getElementById('recDate').value;
+      const rotRaw = document.getElementById('recRotations').value;
+      const weightRaw = document.getElementById('recWeight').value;
+      const memo = document.getElementById('recMemo').value.trim();
+
+      if (!date) {
+        showToast('日付を入力してください', 'error');
+        return;
+      }
+      if (rotRaw === '' && weightRaw === '' && memo === '') {
+        showToast('回転数・体重・メモのいずれかを入力してください', 'error');
+        return;
+      }
+
+      const newRecord = {
+        date,
+        rotations: rotRaw !== '' ? Number(rotRaw) : null,
+        weight: weightRaw !== '' ? Number(weightRaw) : null,
+        memo
+      };
+
+      const existingIdx = ham.records.findIndex(r => r.date === date);
+      if (existingIdx >= 0) {
+        ham.records[existingIdx] = newRecord;
+        showToast(`${date} の記録を更新しました`, 'success');
+      } else {
+        ham.records.push(newRecord);
+        showToast(`${date} の記録を保存しました`, 'success');
+      }
+
+      saveState();
+      resetRecordForm();
+      renderAll();
+    }
+
+    function editRecord(date) {
+      const ham = getActiveHamster();
+      if (!ham) return;
+      const rec = ham.records.find(r => r.date === date);
+      if (!rec) return;
+
+      document.getElementById('recDate').value = rec.date;
+      document.getElementById('recRotations').value = rec.rotations !== null && rec.rotations !== undefined ? rec.rotations : '';
+      document.getElementById('recWeight').value = rec.weight !== null && rec.weight !== undefined ? rec.weight : '';
+      document.getElementById('recMemo').value = rec.memo || '';
+
+      document.getElementById('recordFormTitle').innerHTML = '<span>✏️</span> 記録を編集';
+      document.getElementById('saveRecordBtn').textContent = '変更を保存する';
+      document.getElementById('cancelEditRecordBtn').classList.remove('hidden');
+
+      updateDistancePreview();
+      document.getElementById('recordForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function deleteRecord(date) {
+      const ham = getActiveHamster();
+      if (!ham) return;
+      if (!confirm(`${date} の記録を削除しますか？`)) return;
+
+      ham.records = ham.records.filter(r => r.date !== date);
+      saveState();
+      showToast(`${date} の記録を削除しました`, 'info');
+      renderAll();
+    }
+
+    function resetRecordForm() {
+      document.getElementById('recDate').value = getTodayStr();
+      document.getElementById('recRotations').value = '';
+      document.getElementById('recWeight').value = '';
+      document.getElementById('recMemo').value = '';
+      document.getElementById('recordFormTitle').innerHTML = '<span>📝</span> 今日の記録を入力';
+      document.getElementById('saveRecordBtn').textContent = '記録を保存する';
+      document.getElementById('cancelEditRecordBtn').classList.add('hidden');
+      updateDistancePreview();
+    }
+
+    function renderRecordsTable(ham) {
+      const tbody = document.getElementById('recordsTableBody');
+      const noMsg = document.getElementById('noRecordsMessage');
+      const allSorted = [...ham.records].sort((a, b) => b.date.localeCompare(a.date));
+
+      const query = currentSearchQuery.toLowerCase();
+      const sorted = query
+        ? allSorted.filter(rec => {
+            const memo = (rec.memo || '').toLowerCase();
+            const date = (rec.date || '').toLowerCase();
+            return memo.includes(query) || date.includes(query);
+          })
+        : allSorted;
+
+      document.getElementById('recordsCountLabel').textContent = query
+        ? `${sorted.length} / ${allSorted.length}件`
+        : `${sorted.length}件`;
+      tbody.innerHTML = '';
+
+      if (sorted.length === 0) {
+        noMsg.textContent = query
+          ? `「${currentSearchQuery}」に一致する記録はありません。`
+          : 'まだ記録がありません。上のフォームから入力してください。';
+        noMsg.classList.remove('hidden');
+        return;
+      }
+      noMsg.classList.add('hidden');
+
+      sorted.forEach(rec => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-amber-50/40 transition';
+
+        const hasRot = rec.rotations !== null && rec.rotations !== undefined && rec.rotations !== '';
+        const rotText = hasRot ? `${Number(rec.rotations).toLocaleString()} 回` : '-';
+        const distFmt = hasRot ? formatDistance(calcDistanceMeters(rec.rotations, ham.diameter)) : null;
+        const distText = distFmt ? `${distFmt.value} ${distFmt.unit}` : '-';
+        const hasWeight = rec.weight !== null && rec.weight !== undefined && rec.weight !== '';
+        const weightText = hasWeight ? `${Number(rec.weight).toFixed(1)} g` : '-';
+
+        tr.innerHTML = `
+          <td class="py-3 px-3 font-medium text-stone-800 whitespace-nowrap">${escapeHtml(rec.date)}</td>
+          <td class="py-3 px-3 text-right whitespace-nowrap text-stone-700">${rotText}</td>
+          <td class="py-3 px-3 text-right whitespace-nowrap text-emerald-700 font-medium">${distText}</td>
+          <td class="py-3 px-3 text-right whitespace-nowrap text-sky-700 font-medium">${weightText}</td>
+          <td class="py-3 px-3 text-stone-600 min-w-[180px] max-w-md leading-relaxed" title="${escapeHtml(rec.memo || '')}">${formatMemoWithTags(rec.memo || '')}</td>
+          <td class="py-3 px-3 text-right whitespace-nowrap">
+            <div class="inline-flex items-center gap-1.5">
+              <button type="button" onclick="editRecord('${rec.date}')" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-amber-100 text-stone-700 hover:text-amber-800 text-xs font-medium transition cursor-pointer">編集</button>
+              <button type="button" onclick="deleteRecord('${rec.date}')" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-rose-100 text-stone-500 hover:text-rose-700 text-xs font-medium transition cursor-pointer">削除</button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // =========================================================
+    // グラフ描画 (Chart.js: 回転数・距離・体重のみ)
+    // =========================================================
+    function getFilteredRecords(ham) {
+      const sorted = [...ham.records].sort((a, b) => a.date.localeCompare(b.date));
+      if (currentChartRange === 'all') return sorted;
+
+      const days = Number(currentChartRange);
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - (days - 1));
+      const cutoffStr = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;
+      return sorted.filter(r => r.date >= cutoffStr);
+    }
+
+    function renderCharts() {
+      const ham = getActiveHamster();
+      if (!ham) return;
+
+      const records = getFilteredRecords(ham);
+      const labels = records.map(r => r.date.slice(5).replace('-', '/')); // MM/DD
+      const rotData = records.map(r => (r.rotations !== null && r.rotations !== undefined && r.rotations !== '') ? Number(r.rotations) : null);
+      const distKmData = records.map(r => (r.rotations !== null && r.rotations !== undefined && r.rotations !== '') ? Number((calcDistanceMeters(r.rotations, ham.diameter) / 1000).toFixed(3)) : null);
+      const weightData = records.map(r => (r.weight !== null && r.weight !== undefined && r.weight !== '') ? Number(r.weight) : null);
+
+      const commonOptions = (unitLabel) => ({
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => ctx.parsed.y !== null ? `${ctx.parsed.y.toLocaleString()} ${unitLabel}` : 'データなし'
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { font: { size: 11 }, color: '#78716c' }
+          },
+          y: {
+            grid: { color: '#e7e5e4' },
+            ticks: { font: { size: 11 }, color: '#78716c' }
+          }
+        }
+      });
+
+      // 回転数
+      if (charts.rotations) charts.rotations.destroy();
+      charts.rotations = new Chart(document.getElementById('rotationsChart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            data: rotData,
+            backgroundColor: 'rgba(245, 158, 11, 0.75)',
+            hoverBackgroundColor: 'rgba(217, 119, 6, 0.9)',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          ...commonOptions('回'),
+          scales: {
+            ...commonOptions('回').scales,
+            y: { beginAtZero: true, grid: { color: '#e7e5e4' }, ticks: { font: { size: 11 }, color: '#78716c' } }
+          }
+        }
+      });
+
+      // 距離 (km)
+      if (charts.distance) charts.distance.destroy();
+      charts.distance = new Chart(document.getElementById('distanceChart'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            data: distKmData,
+            borderColor: '#059669',
+            backgroundColor: 'rgba(16, 185, 129, 0.12)',
+            borderWidth: 2.5,
+            pointRadius: 3.5,
+            pointBackgroundColor: '#059669',
+            fill: true,
+            tension: 0.25,
+            spanGaps: true
+          }]
+        },
+        options: {
+          ...commonOptions('km'),
+          scales: {
+            ...commonOptions('km').scales,
+            y: { beginAtZero: true, grid: { color: '#e7e5e4' }, ticks: { font: { size: 11 }, color: '#78716c' } }
+          }
+        }
+      });
+
+      // 体重 (g)
+      if (charts.weight) charts.weight.destroy();
+      charts.weight = new Chart(document.getElementById('weightChart'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            data: weightData,
+            borderColor: '#0284c7',
+            backgroundColor: 'rgba(14, 165, 233, 0.12)',
+            borderWidth: 2.5,
+            pointRadius: 3.5,
+            pointBackgroundColor: '#0284c7',
+            fill: true,
+            tension: 0.25,
+            spanGaps: true
+          }]
+        },
+        options: commonOptions('g')
+      });
+    }
+
+    // =========================================================
+    // ハムスタープロフィール追加・編集・削除
+    // =========================================================
+    function openHamsterModal(mode) {
+      const modal = document.getElementById('hamsterModal');
+      const modeInput = document.getElementById('hamsterFormMode');
+      const title = document.getElementById('hamsterModalTitle');
+      const delBtn = document.getElementById('deleteHamsterBtn');
+
+      modeInput.value = mode;
+      if (mode === 'edit') {
+        const ham = getActiveHamster();
+        if (!ham) return;
+        title.textContent = 'プロフィールを編集';
+        document.getElementById('hamsterIdInput').value = ham.id;
+        document.getElementById('hamName').value = ham.name;
+        document.getElementById('hamDiameter').value = ham.diameter;
+        document.getElementById('hamBirthday').value = ham.birthday;
+        delBtn.classList.remove('hidden');
+      } else {
+        title.textContent = 'ハムちゃんを登録';
+        document.getElementById('hamsterIdInput').value = '';
+        document.getElementById('hamName').value = '';
+        document.getElementById('hamDiameter').value = '17';
+        document.getElementById('hamBirthday').value = getTodayStr();
+        delBtn.classList.add('hidden');
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeHamsterModal() {
+      document.getElementById('hamsterModal').classList.add('hidden');
+    }
+
+    function handleHamsterSubmit(e) {
+      e.preventDefault();
+      const mode = document.getElementById('hamsterFormMode').value;
+      const name = document.getElementById('hamName').value.trim();
+      const diameter = Number(document.getElementById('hamDiameter').value);
+      const birthday = document.getElementById('hamBirthday').value;
+
+      if (!name || !diameter || !birthday) return;
+
+      if (mode === 'edit') {
+        const id = document.getElementById('hamsterIdInput').value;
+        const ham = appState.hamsters.find(h => h.id === id);
+        if (ham) {
+          ham.name = name;
+          ham.diameter = diameter;
+          ham.birthday = birthday;
+          showToast(`${name} のプロフィールを更新しました`, 'success');
+        }
+      } else {
+        const newHam = {
+          id: generateId('ham'),
+          name,
+          diameter,
+          birthday,
+          records: []
+        };
+        appState.hamsters.push(newHam);
+        appState.activeHamsterId = newHam.id;
+        showToast(`${name} を登録しました！`, 'success');
+      }
+
+      saveState();
+      closeHamsterModal();
+      renderAll();
+    }
+
+    function handleDeleteHamster() {
+      const id = document.getElementById('hamsterIdInput').value;
+      const ham = appState.hamsters.find(h => h.id === id);
+      if (!ham) return;
+
+      if (!confirm(`「${ham.name}」とすべての記録を削除しますか？\nこの操作は取り消せません。`)) return;
+
+      appState.hamsters = appState.hamsters.filter(h => h.id !== id);
+      appState.activeHamsterId = appState.hamsters.length > 0 ? appState.hamsters[0].id : null;
+      saveState();
+      closeHamsterModal();
+      showToast(`${ham.name} を削除しました`, 'info');
+      renderAll();
+    }
+
+    // =========================================================
+    // データ同期・送受信 (PeerJS & JSON)
+    // =========================================================
+    function closeSyncModal() {
+      document.getElementById('syncModal').classList.add('hidden');
+    }
+
+    function setP2PStatus(msg) {
+      document.getElementById('p2pStatus').textContent = `ステータス: ${msg}`;
+    }
+
+    function getSelectedImportMode() {
+      const checked = document.querySelector('input[name="importMode"]:checked');
+      return checked ? checked.value : 'merge';
+    }
+
+    function initPeer() {
+      if (peerInstance) {
+        try { peerInstance.destroy(); } catch (_) {}
+      }
+      // わかりやすい短めのランダムIDを生成
+      const shortId = 'ham-' + Math.random().toString(36).slice(2, 8);
+      peerInstance = new Peer(shortId);
+      return peerInstance;
+    }
+
+    function startP2PReceive() {
+      if (typeof Peer === 'undefined') {
+        setP2PStatus('PeerJSの読み込みに失敗しました。ネット接続を確認してください。');
+        return;
+      }
+
+      setP2PStatus('受信IDを発行しています...');
+      const peer = initPeer();
+
+      peer.on('open', (id) => {
+        document.getElementById('myPeerIdBox').classList.remove('hidden');
+        document.getElementById('myPeerIdInput').value = id;
+        setP2PStatus(`待機中... 送信側にID「${id}」を入力してもらってください。`);
+      });
+
+      peer.on('connection', (conn) => {
+        setP2PStatus('送信端末と接続しました。データ受信中...');
+        conn.on('data', (data) => {
+          try {
+            if (data && data.type === 'HAMSTER_SYNC' && data.payload) {
+              const mode = getSelectedImportMode();
+              applyImportedData(data.payload, mode);
+              conn.send({ type: 'SYNC_ACK', status: 'ok' });
+              setP2PStatus(`データを受信して${mode === 'merge' ? 'マージ' : '上書き'}しました！`);
+              showToast('他端末からデータを受信しました！', 'success');
+            }
+          } catch (err) {
+            setP2PStatus('受信データの反映に失敗しました。');
+            console.error(err);
+          }
+        });
+      });
+
+      peer.on('error', (err) => {
+        setP2PStatus(`通信エラーが発生しました (${err.type})`);
+      });
+    }
+
+    function startP2PSend() {
+      const targetId = document.getElementById('targetPeerIdInput').value.trim();
+      if (!targetId) {
+        showToast('相手の受信IDを入力してください', 'error');
+        return;
+      }
+      if (typeof Peer === 'undefined') {
+        setP2PStatus('PeerJSの読み込みに失敗しました。');
+        return;
+      }
+
+      setP2PStatus(`相手 (${targetId}) に接続しています...`);
+      const peer = initPeer();
+
+      peer.on('open', () => {
+        const conn = peer.connect(targetId, { reliable: true });
+        conn.on('open', () => {
+          setP2PStatus('接続成功！データを送信しています...');
+          conn.send({
+            type: 'HAMSTER_SYNC',
+            payload: appState
+          });
+        });
+        conn.on('data', (res) => {
+          if (res && res.type === 'SYNC_ACK' && res.status === 'ok') {
+            setP2PStatus('送信が完了し、相手端末に保存されました！');
+            showToast('データの送信が完了しました！', 'success');
+          }
+        });
+        conn.on('error', () => {
+          setP2PStatus('相手端末との接続中にエラーが発生しました。');
+        });
+      });
+
+      peer.on('error', (err) => {
+        setP2PStatus(`接続エラー: IDが正しいか、相手が待機中か確認してください (${err.type})`);
+      });
+    }
+
+    function copyPeerId() {
+      const input = document.getElementById('myPeerIdInput');
+      if (!input.value) return;
+      input.select();
+      try {
+        document.execCommand('copy');
+        showToast('受信IDをコピーしました', 'info');
+      } catch (_) {
+        showToast('コピーできませんでした。手動で選択してください', 'error');
+      }
+    }
+
+    // データのマージ / 上書き反映
+    function applyImportedData(incoming, mode) {
+      if (!incoming || !Array.isArray(incoming.hamsters)) {
+        throw new Error('無効なデータ形式です');
+      }
+
+      if (mode === 'overwrite') {
+        appState = {
+          activeHamsterId: incoming.activeHamsterId || (incoming.hamsters[0] ? incoming.hamsters[0].id : null),
+          hamsters: incoming.hamsters
+        };
+      } else {
+        // マージ: 同じIDまたは同じ名前のハムスターはレコードを日付単位で統合
+        incoming.hamsters.forEach(inHam => {
+          const target = appState.hamsters.find(h => h.id === inHam.id || h.name === inHam.name);
+          if (!target) {
+            appState.hamsters.push(inHam);
+          } else {
+            // 記録を日付ベースでマージ（受信側優先）
+            const map = new Map();
+            (target.records || []).forEach(r => map.set(r.date, r));
+            (inHam.records || []).forEach(r => map.set(r.date, r));
+            target.records = Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
+          }
+        });
+        if (!appState.activeHamsterId && appState.hamsters.length > 0) {
+          appState.activeHamsterId = appState.hamsters[0].id;
+        }
+      }
+
+      saveState();
+      renderAll();
+    }
+
+    function exportJson() {
+      const json = JSON.stringify(appState, null, 2);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hamster_backup_${getTodayStr()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('JSONファイルを保存しました', 'success');
+    }
+
+    function importJson(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          const mode = getSelectedImportMode();
+          applyImportedData(parsed, mode);
+          showToast(`JSONからデータを${mode === 'merge' ? 'マージ' : '上書き'}しました！`, 'success');
+          closeSyncModal();
+        } catch (err) {
+          showToast('JSONファイルの形式が正しくありません', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    }
+
+    // =========================================================
+    // ユーティリティ
+    // =========================================================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-stone-800 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `toast-enter px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 250);
+      }, 3000);
+    }
+  </script>
+</body>
+</html>
