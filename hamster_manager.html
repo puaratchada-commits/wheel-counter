@@ -193,19 +193,23 @@
       font-size: 0.9rem;
       cursor: pointer;
     }
-    button:hover { background: #f3f4f6; }
+    button:hover:not(:disabled) { background: #f3f4f6; }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
     button.primary {
       background: var(--primary);
       color: #fff;
       border-color: var(--primary);
     }
-    button.primary:hover { background: var(--primary-hover); }
+    button.primary:hover:not(:disabled) { background: var(--primary-hover); }
     button.danger {
       background: #fff;
       color: var(--danger);
       border-color: #fecaca;
     }
-    button.danger:hover { background: #fef2f2; }
+    button.danger:hover:not(:disabled) { background: #fef2f2; }
 
     .date-nav {
       display: flex;
@@ -569,6 +573,7 @@
 
   <script>
     const STORAGE_KEY = "hamster_manager_v2";
+    const SEEDED_KEY = "hamster_manager_v2_seeded";
     const VIEW_MODE_KEY = "hamster_manager_view_mode";
     let state = {
       hamsters: [],
@@ -654,6 +659,10 @@
       return yr > 0 ? `${yr}歳${mo}ヶ月 (${birthStr})` : `${mo}ヶ月 (${birthStr})`;
     }
 
+    function createEmptyState() {
+      return { hamsters: [], activeId: null };
+    }
+
     function createSampleState() {
       const today = new Date();
       const records = [];
@@ -697,9 +706,11 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed.hamsters) && parsed.hamsters.length > 0) {
+          if (Array.isArray(parsed.hamsters)) {
             state = parsed;
-            if (!state.hamsters.some(h => h.id === state.activeId)) {
+            if (state.hamsters.length === 0) {
+              state.activeId = null;
+            } else if (!state.hamsters.some(h => h.id === state.activeId)) {
               state.activeId = state.hamsters[0].id;
             }
             return;
@@ -708,9 +719,15 @@
       } catch (e) {
         console.warn(e);
       }
-      state = createSampleState();
-      state.activeId = state.hamsters[0].id;
-      saveState();
+
+      if (!localStorage.getItem(SEEDED_KEY)) {
+        state = createSampleState();
+        state.activeId = state.hamsters[0].id;
+        localStorage.setItem(SEEDED_KEY, "1");
+        saveState();
+      } else {
+        state = createEmptyState();
+      }
     }
 
     function saveState() {
@@ -718,10 +735,12 @@
     }
 
     function getActiveHamster() {
+      if (!Array.isArray(state.hamsters) || state.hamsters.length === 0) return null;
       return state.hamsters.find(h => h.id === state.activeId) || state.hamsters[0];
     }
 
     function getAllTags(hamster) {
+      if (!hamster) return [];
       const counts = {};
       (hamster.records || []).forEach(r => {
         extractTags(r.memo).forEach(tag => {
@@ -787,6 +806,13 @@
     function loadSelectedDateIntoForm() {
       const h = getActiveHamster();
       document.getElementById("inputDate").value = selectedDate;
+      if (!h) {
+        document.getElementById("inputTurns").value = "";
+        document.getElementById("inputWeight").value = "";
+        document.getElementById("inputMemo").value = "";
+        document.getElementById("recordStatus").textContent = "まず「＋ ハムスター追加」から登録してください。";
+        return;
+      }
       const rec = (h.records || []).find(r => r.date === selectedDate);
       document.getElementById("inputTurns").value = rec && rec.turns !== null && rec.turns !== undefined ? rec.turns : "";
       document.getElementById("inputWeight").value = rec && rec.weight !== null && rec.weight !== undefined ? rec.weight : "";
@@ -999,6 +1025,13 @@
     function renderTable(h) {
       const tbody = document.getElementById("recordTableBody");
       const mobileList = document.getElementById("mobileRecordList");
+      if (!h) {
+        tbody.innerHTML = "";
+        mobileList.innerHTML = "";
+        document.getElementById("recordCountLabel").textContent = "0 件表示 / 全 0 件";
+        return;
+      }
+
       const query = document.getElementById("searchInput").value.trim().toLowerCase();
       const sorted = [...(h.records || [])].sort((a, b) => b.date.localeCompare(a.date));
 
@@ -1078,16 +1111,45 @@
       selectedDate = dateStr;
       const h = getActiveHamster();
       loadSelectedDateIntoForm();
-      renderChart(h);
-      renderTable(h);
+      if (h) {
+        renderChart(h);
+        renderTable(h);
+      }
     }
 
     function renderAll() {
-      if (state.hamsters.length === 0) {
-        state = createSampleState();
-        state.activeId = state.hamsters[0].id;
-      }
       const h = getActiveHamster();
+      if (!h) {
+        renderHamsterTabs();
+        document.getElementById("activeName").textContent = "名前未設定";
+        document.getElementById("activeMeta").textContent = "ハムスターが登録されていません。「＋ ハムスター追加」から登録してください。";
+        document.getElementById("btnEditProfile").disabled = true;
+        document.getElementById("btnSaveRecord").disabled = true;
+        document.getElementById("btnDeleteRecord").disabled = true;
+        document.getElementById("btnExportCsv").disabled = true;
+        document.getElementById("statTotalTurns").textContent = "0 回";
+        document.getElementById("statTotalDist").textContent = "0.00 km";
+        document.getElementById("statMaxTurns").textContent = "0 回";
+        document.getElementById("statMaxDate").textContent = "-";
+        document.getElementById("statLatestWeight").textContent = "- g";
+        document.getElementById("statLatestWeightDate").textContent = "-";
+        document.getElementById("memoTagSuggestions").innerHTML = "";
+        document.getElementById("filterTagChips").innerHTML = "";
+        document.getElementById("recordTableBody").innerHTML = "";
+        document.getElementById("mobileRecordList").innerHTML = "";
+        document.getElementById("recordCountLabel").textContent = "0 件表示 / 全 0 件";
+        loadSelectedDateIntoForm();
+        if (chartInstance) {
+          chartInstance.destroy();
+          chartInstance = null;
+        }
+        return;
+      }
+
+      document.getElementById("btnEditProfile").disabled = false;
+      document.getElementById("btnSaveRecord").disabled = false;
+      document.getElementById("btnDeleteRecord").disabled = false;
+      document.getElementById("btnExportCsv").disabled = false;
       renderHamsterTabs();
       renderStats(h);
       loadSelectedDateIntoForm();
@@ -1111,6 +1173,7 @@
 
     document.getElementById("btnSaveRecord").addEventListener("click", () => {
       const h = getActiveHamster();
+      if (!h) return;
       const date = document.getElementById("inputDate").value;
       if (!date) return alert("日付を選択してください。");
       const turnsVal = document.getElementById("inputTurns").value;
@@ -1136,6 +1199,7 @@
 
     document.getElementById("btnDeleteRecord").addEventListener("click", () => {
       const h = getActiveHamster();
+      if (!h) return;
       const date = document.getElementById("inputDate").value;
       if (!h.records.some(r => r.date === date)) return;
       if (!confirm(`${date} の記録を削除しますか？`)) return;
@@ -1144,14 +1208,20 @@
       renderAll();
     });
 
-    document.getElementById("barTarget").addEventListener("change", () => renderChart(getActiveHamster()));
-    document.getElementById("chartRange").addEventListener("change", () => renderChart(getActiveHamster()));
+    document.getElementById("barTarget").addEventListener("change", () => {
+      const h = getActiveHamster();
+      if (h) renderChart(h);
+    });
+    document.getElementById("chartRange").addEventListener("change", () => {
+      const h = getActiveHamster();
+      if (h) renderChart(h);
+    });
     document.getElementById("searchInput").addEventListener("input", () => renderTable(getActiveHamster()));
     document.getElementById("btnClearSearch").addEventListener("click", () => {
       document.getElementById("searchInput").value = "";
       activeTagFilter = "";
       const h = getActiveHamster();
-      renderTagFilterChips(h);
+      if (h) renderTagFilterChips(h);
       renderTable(h);
     });
 
@@ -1161,7 +1231,7 @@
       editingProfileId = editId;
       const isEdit = Boolean(editId);
       document.getElementById("profileModalTitle").textContent = isEdit ? "プロフィール編集" : "ハムスター新規追加";
-      document.getElementById("btnDeleteHamster").style.display = isEdit && state.hamsters.length > 1 ? "inline-block" : "none";
+      document.getElementById("btnDeleteHamster").style.display = isEdit ? "inline-block" : "none";
       if (isEdit) {
         const h = state.hamsters.find(x => x.id === editId);
         document.getElementById("profName").value = h.name;
@@ -1176,7 +1246,10 @@
     }
 
     document.getElementById("btnAddHamster").addEventListener("click", () => openProfileModal(null));
-    document.getElementById("btnEditProfile").addEventListener("click", () => openProfileModal(getActiveHamster().id));
+    document.getElementById("btnEditProfile").addEventListener("click", () => {
+      const h = getActiveHamster();
+      if (h) openProfileModal(h.id);
+    });
     document.getElementById("btnCancelProfile").addEventListener("click", () => profileModal.classList.remove("open"));
     document.getElementById("btnSaveProfile").addEventListener("click", () => {
       const name = document.getElementById("profName").value.trim();
@@ -1195,17 +1268,20 @@
         state.hamsters.push({ id: newId, name, wheelDiameterCm: wheel, birthDate: birth, records: [] });
         state.activeId = newId;
       }
+      localStorage.setItem(SEEDED_KEY, "1");
       saveState();
       profileModal.classList.remove("open");
       renderAll();
     });
 
     document.getElementById("btnDeleteHamster").addEventListener("click", () => {
-      if (!editingProfileId || state.hamsters.length <= 1) return;
+      if (!editingProfileId) return;
       const h = state.hamsters.find(x => x.id === editingProfileId);
+      if (!h) return;
       if (!confirm(`「${h.name}」とすべての記録を削除しますか？`)) return;
       state.hamsters = state.hamsters.filter(x => x.id !== editingProfileId);
-      state.activeId = state.hamsters[0].id;
+      state.activeId = state.hamsters[0]?.id || null;
+      localStorage.setItem(SEEDED_KEY, "1");
       saveState();
       profileModal.classList.remove("open");
       renderAll();
@@ -1230,6 +1306,7 @@
 
     document.getElementById("btnExportCsv").addEventListener("click", () => {
       const h = getActiveHamster();
+      if (!h) return;
       const sorted = [...(h.records || [])].sort((a, b) => a.date.localeCompare(b.date));
       const header = ["ハムスター名", "回し車直径(cm)", "誕生日", "日付", "回転数(回)", "距離(km)", "体重(g)", "メモ"];
       const rows = [header.map(csvEscape).join(",")];
@@ -1274,6 +1351,7 @@
           if (!confirm("読み込んだJSONデータで現在のデータを上書きしますか？")) return;
           state = imported;
           state.activeId = state.hamsters[0]?.id || null;
+          localStorage.setItem(SEEDED_KEY, "1");
           saveState();
           renderAll();
           alert("JSONを読み込みました。");
@@ -1318,6 +1396,7 @@
             if (confirm("他の端末からデータを受信しました。現在のデータを上書きしますか？")) {
               state = data;
               state.activeId = state.hamsters[0]?.id || null;
+              localStorage.setItem(SEEDED_KEY, "1");
               saveState();
               renderAll();
               peerStatus.textContent = "データ受信・反映が完了しました。";
