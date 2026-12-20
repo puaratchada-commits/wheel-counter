@@ -379,7 +379,13 @@
       <div class="card">
         <div class="chart-controls">
           <strong style="font-size:1.05rem;">推移グラフ</strong>
-          <div style="display:flex; gap:6px; align-items:center;">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <label for="barTarget" style="margin:0;">棒グラフ:</label>
+            <select id="barTarget" style="width:auto;">
+              <option value="none">なし（折れ線）</option>
+              <option value="turns" selected>回転数</option>
+              <option value="weight">体重</option>
+            </select>
             <select id="chartRange" style="width:auto;">
               <option value="14">直近14日</option>
               <option value="30" selected>直近30日</option>
@@ -391,7 +397,7 @@
         <div class="chart-wrap">
           <canvas id="mainChart"></canvas>
         </div>
-        <div class="status-text">※グラフの点をクリックすると、その日付が選択され左のフォームで編集できます。</div>
+        <div class="status-text">※グラフの点や棒をクリックすると、その日付が選択され左のフォームで編集できます。</div>
       </div>
     </div>
 
@@ -723,6 +729,7 @@
 
     function renderChart(h) {
       const range = document.getElementById("chartRange").value;
+      const barTarget = document.getElementById("barTarget").value;
       let sorted = [...(h.records || [])].sort((a, b) => a.date.localeCompare(b.date));
       if (range !== "all") {
         const days = Number(range);
@@ -739,6 +746,56 @@
       const pointRadii = labels.map(d => d === selectedDate ? 7 : 3);
       const pointColors = (base) => labels.map(d => d === selectedDate ? "#f59e0b" : base);
 
+      const isTurnsBar = barTarget === "turns";
+      const isWeightBar = barTarget === "weight";
+
+      const turnsDataset = isTurnsBar
+        ? {
+            type: "bar",
+            label: "回転数 (回)",
+            data: turnsData,
+            backgroundColor: labels.map(d => d === selectedDate ? "rgba(245,158,11,0.75)" : "rgba(37,99,235,0.55)"),
+            borderColor: labels.map(d => d === selectedDate ? "#d97706" : "#2563eb"),
+            borderWidth: 1,
+            yAxisID: "yTurns"
+          }
+        : {
+            type: "line",
+            label: "回転数 (回)",
+            data: turnsData,
+            borderColor: "#2563eb",
+            backgroundColor: "rgba(37,99,235,0.1)",
+            yAxisID: "yTurns",
+            tension: 0.2,
+            pointRadius: pointRadii,
+            pointBackgroundColor: pointColors("#2563eb"),
+            pointBorderColor: pointColors("#2563eb")
+          };
+
+      const weightDataset = isWeightBar
+        ? {
+            type: "bar",
+            label: "体重 (g)",
+            data: weightData,
+            backgroundColor: labels.map(d => d === selectedDate ? "rgba(245,158,11,0.75)" : "rgba(239,68,68,0.55)"),
+            borderColor: labels.map(d => d === selectedDate ? "#d97706" : "#ef4444"),
+            borderWidth: 1,
+            yAxisID: "yWeight"
+          }
+        : {
+            type: "line",
+            label: "体重 (g)",
+            data: weightData,
+            borderColor: "#ef4444",
+            backgroundColor: "rgba(239,68,68,0.1)",
+            yAxisID: "yWeight",
+            tension: 0.2,
+            spanGaps: true,
+            pointRadius: pointRadii,
+            pointBackgroundColor: pointColors("#ef4444"),
+            pointBorderColor: pointColors("#ef4444")
+          };
+
       const ctx = document.getElementById("mainChart").getContext("2d");
       if (chartInstance) chartInstance.destroy();
 
@@ -747,18 +804,9 @@
         data: {
           labels,
           datasets: [
+            turnsDataset,
             {
-              label: "回転数 (回)",
-              data: turnsData,
-              borderColor: "#2563eb",
-              backgroundColor: "rgba(37,99,235,0.1)",
-              yAxisID: "yTurns",
-              tension: 0.2,
-              pointRadius: pointRadii,
-              pointBackgroundColor: pointColors("#2563eb"),
-              pointBorderColor: pointColors("#2563eb")
-            },
-            {
+              type: "line",
               label: "距離 (km)",
               data: distData,
               borderColor: "#10b981",
@@ -770,18 +818,7 @@
               pointBackgroundColor: pointColors("#10b981"),
               pointBorderColor: pointColors("#10b981")
             },
-            {
-              label: "体重 (g)",
-              data: weightData,
-              borderColor: "#ef4444",
-              backgroundColor: "rgba(239,68,68,0.1)",
-              yAxisID: "yWeight",
-              tension: 0.2,
-              spanGaps: true,
-              pointRadius: pointRadii,
-              pointBackgroundColor: pointColors("#ef4444"),
-              pointBorderColor: pointColors("#ef4444")
-            }
+            weightDataset
           ]
         },
         options: {
@@ -978,6 +1015,7 @@
       renderAll();
     });
 
+    document.getElementById("barTarget").addEventListener("change", () => renderChart(getActiveHamster()));
     document.getElementById("chartRange").addEventListener("change", () => renderChart(getActiveHamster()));
     document.getElementById("searchInput").addEventListener("input", () => renderTable(getActiveHamster()));
     document.getElementById("btnClearSearch").addEventListener("click", () => {
