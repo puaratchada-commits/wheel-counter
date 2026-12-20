@@ -4,8 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ハムスター回し車・体重ダッシュボード（手動管理版）</title>
-
-<!-- Google tag (gtag.js) -->
+  <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-XZR8ZHKB9Y"></script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -14,8 +13,6 @@
 
     gtag('config', 'G-XZR8ZHKB9Y');
   </script>
-
-  
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <style>
@@ -66,6 +63,25 @@
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
+      align-items: center;
+    }
+
+    .view-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .view-toggle button {
+      border: 0;
+      border-radius: 0;
+      padding: 7px 11px;
+      font-size: 0.85rem;
+    }
+    .view-toggle button.active {
+      background: var(--primary);
+      color: #fff;
     }
 
     .card {
@@ -129,6 +145,9 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 16px;
+    }
+    body.view-mobile .grid-2 {
+      grid-template-columns: 1fr;
     }
     @media (max-width: 820px) {
       .grid-2 { grid-template-columns: 1fr; }
@@ -212,6 +231,9 @@
       height: 300px;
       width: 100%;
     }
+    body.view-mobile .chart-wrap {
+      height: 250px;
+    }
 
     .chips {
       display: flex;
@@ -245,13 +267,16 @@
       margin-bottom: 8px;
     }
 
+    .table-scroll {
+      overflow-x: auto;
+    }
     table {
       width: 100%;
       border-collapse: collapse;
       font-size: 0.9rem;
     }
     th, td {
-      padding: 8px 6px;
+      padding: 8px 8px;
       border-bottom: 1px solid var(--border);
       text-align: left;
       vertical-align: top;
@@ -261,9 +286,57 @@
       font-size: 0.8rem;
       white-space: nowrap;
     }
+    td.memo-col {
+      min-width: 220px;
+      word-break: break-word;
+    }
     tr.selected-row {
       background: #fffbeb;
     }
+
+    /* スマホ版カード一覧 */
+    .mobile-record-list {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+    body.view-mobile .table-scroll {
+      display: none;
+    }
+    body.view-mobile .mobile-record-list {
+      display: flex;
+    }
+    .record-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      background: #fff;
+    }
+    .record-card.selected-row {
+      background: #fffbeb;
+      border-color: #fcd34d;
+    }
+    .record-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+    .record-card-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.88rem;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+    .record-card-memo {
+      font-size: 0.92rem;
+      word-break: break-word;
+      color: var(--text);
+    }
+
     .memo-tag {
       display: inline-block;
       background: var(--tag-bg);
@@ -274,9 +347,6 @@
       font-size: 0.82rem;
       font-weight: 600;
       cursor: pointer;
-    }
-    .table-scroll {
-      overflow-x: auto;
     }
 
     .status-text {
@@ -311,9 +381,14 @@
     <header>
       <h1>🐹 ハムスター回し車・体重ダッシュボード</h1>
       <div class="header-actions">
+        <div class="view-toggle" role="group" aria-label="表示切替">
+          <button type="button" id="btnViewPc">🖥 PC版</button>
+          <button type="button" id="btnViewMobile">📱 スマホ版</button>
+        </div>
         <button id="btnAddHamster" class="primary">＋ ハムスター追加</button>
         <button id="btnTransfer">📡 端末間送受信</button>
         <button id="btnExportJson">💾 JSON保存</button>
+        <button id="btnExportCsv">📊 CSV保存</button>
         <button id="btnImportJson">📂 JSON読込</button>
         <input id="fileImportJson" type="file" accept=".json,application/json" hidden />
       </div>
@@ -424,6 +499,7 @@
         <button id="btnClearSearch">クリア</button>
       </div>
       <div id="filterTagChips" class="chips" style="margin-bottom: 10px;"></div>
+
       <div class="table-scroll">
         <table>
           <thead>
@@ -439,6 +515,7 @@
           <tbody id="recordTableBody"></tbody>
         </table>
       </div>
+      <div id="mobileRecordList" class="mobile-record-list"></div>
     </div>
   </div>
 
@@ -492,15 +569,36 @@
 
   <script>
     const STORAGE_KEY = "hamster_manager_v2";
+    const VIEW_MODE_KEY = "hamster_manager_view_mode";
     let state = {
       hamsters: [],
       activeId: null
     };
+    let viewMode = "mobile";
     let selectedDate = toDateStr(new Date());
     let activeTagFilter = "";
     let chartInstance = null;
     let editingProfileId = null;
     let peer = null;
+
+    function initViewMode() {
+      const saved = localStorage.getItem(VIEW_MODE_KEY);
+      viewMode = (saved === "pc" || saved === "mobile") ? saved : "mobile";
+      applyViewMode();
+    }
+
+    function applyViewMode() {
+      document.body.classList.toggle("view-mobile", viewMode === "mobile");
+      document.getElementById("btnViewPc").classList.toggle("active", viewMode === "pc");
+      document.getElementById("btnViewMobile").classList.toggle("active", viewMode === "mobile");
+      if (chartInstance) chartInstance.resize();
+    }
+
+    function setViewMode(mode) {
+      viewMode = mode;
+      localStorage.setItem(VIEW_MODE_KEY, mode);
+      applyViewMode();
+    }
 
     function toDateStr(d) {
       const y = d.getFullYear();
@@ -841,9 +939,7 @@
             if (elements.length > 0) {
               const idx = elements[0].index;
               const clickedDate = labels[idx];
-              if (clickedDate) {
-                selectDate(clickedDate);
-              }
+              if (clickedDate) selectDate(clickedDate);
             }
           },
           scales: {
@@ -902,14 +998,13 @@
 
     function renderTable(h) {
       const tbody = document.getElementById("recordTableBody");
+      const mobileList = document.getElementById("mobileRecordList");
       const query = document.getElementById("searchInput").value.trim().toLowerCase();
       const sorted = [...(h.records || [])].sort((a, b) => b.date.localeCompare(a.date));
 
       const filtered = sorted.filter(r => {
         const memo = r.memo || "";
-        if (activeTagFilter && !extractTags(memo).includes(activeTagFilter)) {
-          return false;
-        }
+        if (activeTagFilter && !extractTags(memo).includes(activeTagFilter)) return false;
         if (query) {
           const hay = `${r.date} ${memo}`.toLowerCase();
           return hay.includes(query);
@@ -919,33 +1014,58 @@
 
       document.getElementById("recordCountLabel").textContent = `${filtered.length} 件表示 / 全 ${sorted.length} 件`;
       tbody.innerHTML = "";
+      mobileList.innerHTML = "";
 
       filtered.forEach(r => {
-        const tr = document.createElement("tr");
-        if (r.date === selectedDate) tr.className = "selected-row";
+        const isSelected = r.date === selectedDate;
+        const turnsText = r.turns !== "" && r.turns !== null && r.turns !== undefined
+          ? Number(r.turns).toLocaleString() + " 回"
+          : "-";
         const distKm = r.turns !== "" && r.turns !== null && r.turns !== undefined
           ? `${(calcDistanceMeters(r.turns, h.wheelDiameterCm) / 1000).toFixed(2)} km`
           : "-";
+        const weightText = r.weight !== "" && r.weight !== null && r.weight !== undefined
+          ? Number(r.weight).toFixed(1) + " g"
+          : "-";
+        const memoHtml = formatMemoWithTags(r.memo);
 
+        const tr = document.createElement("tr");
+        if (isSelected) tr.className = "selected-row";
         tr.innerHTML = `
           <td style="white-space:nowrap;">${r.date}</td>
-          <td style="white-space:nowrap;">${r.turns !== "" && r.turns !== null && r.turns !== undefined ? Number(r.turns).toLocaleString() + " 回" : "-"}</td>
+          <td style="white-space:nowrap;">${turnsText}</td>
           <td style="white-space:nowrap;">${distKm}</td>
-          <td style="white-space:nowrap;">${r.weight !== "" && r.weight !== null && r.weight !== undefined ? Number(r.weight).toFixed(1) + " g" : "-"}</td>
-          <td>${formatMemoWithTags(r.memo)}</td>
+          <td style="white-space:nowrap;">${weightText}</td>
+          <td class="memo-col">${memoHtml}</td>
           <td><button type="button" class="btn-edit-row" data-date="${r.date}">編集</button></td>
         `;
         tbody.appendChild(tr);
+
+        const card = document.createElement("div");
+        card.className = "record-card" + (isSelected ? " selected-row" : "");
+        card.innerHTML = `
+          <div class="record-card-head">
+            <span>${r.date}</span>
+            <button type="button" class="btn-edit-row" data-date="${r.date}">編集</button>
+          </div>
+          <div class="record-card-metrics">
+            <span>回転: <strong>${turnsText}</strong></span>
+            <span>距離: <strong>${distKm}</strong></span>
+            <span>体重: <strong>${weightText}</strong></span>
+          </div>
+          <div class="record-card-memo">${memoHtml || "<span style='color:var(--muted);'>メモなし</span>"}</div>
+        `;
+        mobileList.appendChild(card);
       });
 
-      tbody.querySelectorAll(".btn-edit-row").forEach(btn => {
+      document.querySelectorAll(".btn-edit-row").forEach(btn => {
         btn.addEventListener("click", () => {
           selectDate(btn.dataset.date);
           window.scrollTo({ top: 0, behavior: "smooth" });
         });
       });
 
-      tbody.querySelectorAll(".memo-tag").forEach(el => {
+      document.querySelectorAll(".memo-tag").forEach(el => {
         el.addEventListener("click", () => {
           activeTagFilter = el.dataset.tag;
           renderTagFilterChips(h);
@@ -977,19 +1097,17 @@
       renderTable(h);
     }
 
-    // イベント設定
+    // 表示モード切替
+    document.getElementById("btnViewPc").addEventListener("click", () => setViewMode("pc"));
+    document.getElementById("btnViewMobile").addEventListener("click", () => setViewMode("mobile"));
+
+    // 日付・記録イベント
     document.getElementById("inputDate").addEventListener("change", (e) => {
       if (e.target.value) selectDate(e.target.value);
     });
-    document.getElementById("btnPrevDay").addEventListener("click", () => {
-      selectDate(shiftDate(selectedDate, -1));
-    });
-    document.getElementById("btnNextDay").addEventListener("click", () => {
-      selectDate(shiftDate(selectedDate, 1));
-    });
-    document.getElementById("btnToday").addEventListener("click", () => {
-      selectDate(toDateStr(new Date()));
-    });
+    document.getElementById("btnPrevDay").addEventListener("click", () => selectDate(shiftDate(selectedDate, -1)));
+    document.getElementById("btnNextDay").addEventListener("click", () => selectDate(shiftDate(selectedDate, 1)));
+    document.getElementById("btnToday").addEventListener("click", () => selectDate(toDateStr(new Date())));
 
     document.getElementById("btnSaveRecord").addEventListener("click", () => {
       const h = getActiveHamster();
@@ -1019,8 +1137,7 @@
     document.getElementById("btnDeleteRecord").addEventListener("click", () => {
       const h = getActiveHamster();
       const date = document.getElementById("inputDate").value;
-      const exists = h.records.some(r => r.date === date);
-      if (!exists) return;
+      if (!h.records.some(r => r.date === date)) return;
       if (!confirm(`${date} の記録を削除しますか？`)) return;
       h.records = h.records.filter(r => r.date !== date);
       saveState();
@@ -1105,9 +1222,47 @@
       URL.revokeObjectURL(url);
     });
 
-    document.getElementById("btnImportJson").addEventListener("click", () => {
-      document.getElementById("fileImportJson").click();
+    // CSV 保存（選択中ハムスター・Excel向けUTF-8 BOM付き）
+    function csvEscape(val) {
+      const s = String(val ?? "");
+      return `"${s.replace(/"/g, '""')}"`;
+    }
+
+    document.getElementById("btnExportCsv").addEventListener("click", () => {
+      const h = getActiveHamster();
+      const sorted = [...(h.records || [])].sort((a, b) => a.date.localeCompare(b.date));
+      const header = ["ハムスター名", "回し車直径(cm)", "誕生日", "日付", "回転数(回)", "距離(km)", "体重(g)", "メモ"];
+      const rows = [header.map(csvEscape).join(",")];
+
+      sorted.forEach(r => {
+        const hasTurns = r.turns !== "" && r.turns !== null && r.turns !== undefined;
+        const turns = hasTurns ? Number(r.turns) : "";
+        const distKm = hasTurns ? (calcDistanceMeters(turns, h.wheelDiameterCm) / 1000).toFixed(2) : "";
+        const weight = (r.weight !== "" && r.weight !== null && r.weight !== undefined) ? Number(r.weight) : "";
+        rows.push([
+          h.name,
+          h.wheelDiameterCm,
+          h.birthDate || "",
+          r.date,
+          turns,
+          distKm,
+          weight,
+          r.memo || ""
+        ].map(csvEscape).join(","));
+      });
+
+      const bom = "\uFEFF";
+      const blob = new Blob([bom + rows.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const safeName = (h.name || "hamster").replace(/[\\/:*?"<>|]/g, "_");
+      a.href = url;
+      a.download = `hamster_manager_${safeName}_${toDateStr(new Date())}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
     });
+
+    document.getElementById("btnImportJson").addEventListener("click", () => document.getElementById("fileImportJson").click());
     document.getElementById("fileImportJson").addEventListener("change", (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -1198,6 +1353,7 @@
       });
     });
 
+    initViewMode();
     loadState();
     renderAll();
   </script>
