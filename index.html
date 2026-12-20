@@ -1415,21 +1415,34 @@
             hourlyChart.update('none');
         }
 
+        // --- 比較用の正規化（全角/半角・スペース・大小文字・ひらがな/カタカナを統一） ---
+        function normalizeHamsterKey(name) {
+            return String(name || "")
+                .normalize('NFKC')
+                .replace(/[\s\u3000]+/g, '')
+                .replace(/[\u30a1-\u30f6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+                .toLowerCase();
+        }
+
         // --- 手動管理版（hamster_maneger.html）JSON 安全マージ取り込み ---
         function findOrCreateDeviceKeyByName(displayName) {
             const safeName = (displayName || "").trim();
             if (!safeName) return getCurrentDeviceKey();
+
+            const targetNorm = normalizeHamsterKey(safeName);
             const map = getDeviceNamesMap();
             const list = getDeviceList();
 
-            // 既存の表示名一致、またはキー一致を探す
+            // 1. 正規化した上で既存デバイスのキー名 or 表示名と一致するものを探す
             for (const key of list) {
-                if (key === safeName || (map[key] && map[key] === safeName)) {
+                const keyNorm = normalizeHamsterKey(key);
+                const nameNorm = normalizeHamsterKey(map[key] || "");
+                if (targetNorm && (keyNorm === targetNorm || (nameNorm && nameNorm === targetNorm))) {
                     return key;
                 }
             }
 
-            // 新規キーとして作成（表示名をそのままキー＆表示名に）
+            // 2. 新規キーとして作成（表示名をそのままキー＆表示名に）
             const newKey = safeName;
             if (!localStorage.getItem(`wheelData_${newKey}`)) {
                 localStorage.setItem(`wheelData_${newKey}`, JSON.stringify([]));
