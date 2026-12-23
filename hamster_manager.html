@@ -183,7 +183,7 @@
     }
     textarea { resize: vertical; min-height: 62px; }
 
-    button {
+    button, a.link-btn {
       padding: 8px 14px;
       border-radius: 8px;
       border: 1px solid var(--border);
@@ -192,24 +192,42 @@
       font-weight: 600;
       font-size: 0.9rem;
       cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
     }
-    button:hover:not(:disabled) { background: #f3f4f6; }
+    button:hover:not(:disabled), a.link-btn:hover { background: #f3f4f6; }
     button:disabled {
       opacity: 0.5;
       cursor: not-allowed;
     }
-    button.primary {
+    button.primary, a.link-btn.primary {
       background: var(--primary);
       color: #fff;
       border-color: var(--primary);
     }
-    button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+    button.primary:hover:not(:disabled), a.link-btn.primary:hover { background: var(--primary-hover); }
     button.danger {
       background: #fff;
       color: var(--danger);
       border-color: #fecaca;
     }
     button.danger:hover:not(:disabled) { background: #fef2f2; }
+
+    .footer-cta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin: 20px 0 12px;
+      padding: 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
 
     .date-nav {
       display: flex;
@@ -520,6 +538,12 @@
         </table>
       </div>
       <div id="mobileRecordList" class="mobile-record-list"></div>
+    </div>
+
+    <div class="footer-cta">
+      <a class="link-btn primary" href="https://ameblo.jp/puaratchada/entry-12986501480.html" target="_blank" rel="noopener noreferrer">
+        🐹 Gigiカウンター販売ページを見る
+      </a>
     </div>
   </div>
 
