@@ -14,7 +14,7 @@
 
   gtag('config', 'G-XZR8ZHKB9Y');
 </script>
-   
+
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <style>
@@ -111,6 +111,8 @@
             box-sizing: border-box;
         }
 
+        
+        
         /* PC用レイアウト：選択個体・日の確定データ と 時刻別詳細 を横並び */
         body.pc-layout .pc-stats-top-row {
             display: flex;
@@ -220,17 +222,6 @@
             border: 1px solid #ffe0b2;
             box-sizing: border-box;
             text-align: center;
-        }
-        .migrate-box {
-            margin-top: 10px;
-            padding-top: 10px;
-            border-top: 1px dashed #ffb74d;
-        }
-        .migrate-note {
-            font-size: 12px;
-            color: #6d4c41;
-            margin-top: 4px;
-            line-height: 1.5;
         }
         .date-controls { margin: 14px auto; max-width: 650px; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; }
         .date-controls-inline { margin: 12px 0 6px 0; padding: 8px 4px; background: #f1f8fe; border: 1px solid #bbdefb; border-radius: 6px; }
@@ -721,21 +712,10 @@
         <div style="margin-bottom: 8px;">
             <label style="font-size: 14px; font-weight: bold;">【データ取り込み】</label>
         </div>
-        <label for="importCsvFile" style="font-size: 13px; cursor: pointer;">ファイル選択 (CSV / 手動版JSON): </label>
-        <input type="file" id="importCsvFile" accept=".csv,.json,application/json,text/csv" style="font-size: 13px;">
+        <label for="importCsvFile" style="font-size: 13px; cursor: pointer;">ファイル選択: </label>
+        <input type="file" id="importCsvFile" accept=".csv" style="font-size: 13px;">
         <br>
-        <button id="importTextBtn" style="font-size: 13px; padding: 6px 14px; margin-top: 8px; background-color: #ffe0b2; color: #e65100; border: 1px solid #ffcc80; font-weight: bold;">＋ テキストを貼り付けてインポート</button>
-
-        <div class="migrate-box">
-            <b style="font-size: 13.5px; color: #bf360c;">🔄 手動管理版（hamster_maneger.html）からの安全移行</b><br>
-            <button id="importManualJsonBtn" type="button" style="font-size: 13px; padding: 7px 14px; margin-top: 6px; background-color: #fff; color: #bf360c; border: 1px solid #ff9800; font-weight: bold;">📂 JSONファイルで移行（マージ）</button>
-            <button id="importManualStorageBtn" type="button" style="font-size: 13px; padding: 7px 14px; margin-top: 6px; background-color: #e8f5e9; color: #2e7d32; border: 1px solid #66bb6a; font-weight: bold;">⚡ 同一ブラウザから取り込み</button>
-            <input type="file" id="importManualJsonFile" accept=".json,application/json" style="display: none;">
-            <div class="migrate-note">
-                ※既存のBluetooth受信データ・24時間内訳を残したまま、日付単位で安全にマージします。<br>
-                ※iPhoneで Safari（手動版）→ WebBLE（本画面）へ移行する場合は「JSONファイルで移行」をお使いください。
-            </div>
-        </div>
+        <button id="importTextBtn" style="font-size: 13px; padding: 6px 14px; margin-top: 8px; background-color: #ffe0b2; color: #e65100; border: 1px solid #ffcc80; font-weight: bold;">＋ テキストを貼り付けてインポート</button>   
     </div>
 
     <div class="controls">
@@ -763,11 +743,11 @@
 
     <div id="importModal" class="modal-overlay">
         <div class="modal-content">
-            <h3 style="margin-top:0; color:#e65100;">CSV / JSON テキストからインポート</h3>
+            <h3 style="margin-top:0; color:#e65100;">CSVテキストからインポート</h3>
             <p style="font-size:13px; color:#555; margin-bottom:10px;">
-                コピーしたCSV（または手動版のJSON）データを下の枠に「ペースト（貼り付け）」して、インポートボタンを押してください。（複数個体も自動振り分けされます）
+                コピーしたCSVの文字データを下の枠に「ペースト（貼り付け）」して、インポートボタンを押してください。（複数個体も自動振り分けされます）
             </p>
-            <textarea id="importTextArea" class="modal-textarea" placeholder="ここにCSVデータ、Excelデータ、または手動版JSONを貼り付けます..." style="background: #fff;"></textarea>
+            <textarea id="importTextArea" class="modal-textarea" placeholder="ここにCSVデータまたはExcelデータを貼り付けます..." style="background: #fff;"></textarea>
             <div class="modal-btns">
                 <button id="execImportTextBtn" style="background-color: #ff9800; color: white; width: 100%;">インポート実行</button>
             </div>
@@ -932,7 +912,14 @@
 
         let wheelChart = null;
         let hourlyChart = null;
+        const DATASET_VISIBILITY_KEY = 'wheelChartDatasetHiddenStates';
         let datasetHiddenStates = [false, false, false, false];
+        try {
+            const savedHidden = JSON.parse(localStorage.getItem(DATASET_VISIBILITY_KEY));
+            if (Array.isArray(savedHidden) && savedHidden.length === 4) {
+                datasetHiddenStates = savedHidden.map(v => Boolean(v));
+            }
+        } catch (e) {}
 
         function syncScalesVisibility(chart) {
             if (!chart || !chart.options || !chart.options.scales) return;
@@ -944,6 +931,7 @@
                     datasetHiddenStates[idx] = !isVisible;
                 }
             });
+            localStorage.setItem(DATASET_VISIBILITY_KEY, JSON.stringify(datasetHiddenStates));
         }
 
         function createCharts() {
@@ -1022,6 +1010,14 @@
                     scales: { y: { beginAtZero: true, border: { color: 'rgb(54, 162, 235)', width: 2 }, ticks: { color: 'rgb(54, 162, 235)', font: { weight: 'bold', size: 11 } }, title: { display: true, text: '回', color: 'rgb(54, 162, 235)', font: { weight: 'bold', size: 11 } } } }
                 }
             });
+        }
+
+        // 棒グラフ対象の選択状態を復元
+        const BAR_TARGET_KEY = 'wheelChartBarTarget';
+        const barTargetSelect = document.getElementById('barTargetSelect');
+        const savedBarTarget = localStorage.getItem(BAR_TARGET_KEY);
+        if (savedBarTarget !== null && [...barTargetSelect.options].some(o => o.value === savedBarTarget)) {
+            barTargetSelect.value = savedBarTarget;
         }
 
         createCharts();
@@ -1415,171 +1411,6 @@
             hourlyChart.update('none');
         }
 
-        // --- 比較用の正規化（全角/半角・スペース・大小文字・ひらがな/カタカナを統一） ---
-        function normalizeHamsterKey(name) {
-            return String(name || "")
-                .normalize('NFKC')
-                .replace(/[\s\u3000]+/g, '')
-                .replace(/[\u30a1-\u30f6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60))
-                .toLowerCase();
-        }
-
-        // --- 手動管理版（hamster_maneger.html）JSON 安全マージ取り込み ---
-        function findOrCreateDeviceKeyByName(displayName) {
-            const safeName = (displayName || "").trim();
-            if (!safeName) return getCurrentDeviceKey();
-
-            const targetNorm = normalizeHamsterKey(safeName);
-            const map = getDeviceNamesMap();
-            const list = getDeviceList();
-
-            // 1. 正規化した上で既存デバイスのキー名 or 表示名と一致するものを探す
-            for (const key of list) {
-                const keyNorm = normalizeHamsterKey(key);
-                const nameNorm = normalizeHamsterKey(map[key] || "");
-                if (targetNorm && (keyNorm === targetNorm || (nameNorm && nameNorm === targetNorm))) {
-                    return key;
-                }
-            }
-
-            // 2. 新規キーとして作成（表示名をそのままキー＆表示名に）
-            const newKey = safeName;
-            if (!localStorage.getItem(`wheelData_${newKey}`)) {
-                localStorage.setItem(`wheelData_${newKey}`, JSON.stringify([]));
-            }
-            map[newKey] = safeName;
-            localStorage.setItem('wheelDeviceNamesMap', JSON.stringify(map));
-            return newKey;
-        }
-
-        function mergeManualHamsterJson(payload) {
-            if (!payload || !Array.isArray(payload.hamsters)) {
-                throw new Error("手動管理版のJSON形式（hamsters配列）ではありません。");
-            }
-            let totalAdded = 0;
-            let totalMerged = 0;
-            let lastTargetKey = null;
-
-            payload.hamsters.forEach(h => {
-                if (!h || !Array.isArray(h.records)) return;
-                const devKey = findOrCreateDeviceKeyByName(h.name || h.id || "GIGI-01");
-                lastTargetKey = devKey;
-
-                // 誕生日は未設定の場合のみ引き継ぐ
-                if (h.birthDate && !getDeviceBirthday(devKey)) {
-                    setDeviceBirthday(devKey, h.birthDate);
-                }
-
-                const storageKey = `wheelData_${devKey}`;
-                let history = JSON.parse(localStorage.getItem(storageKey)) || [];
-                const diameterVal = (Number(h.wheelDiameterCm) > 0) ? Number(h.wheelDiameterCm) : undefined;
-
-                h.records.forEach(r => {
-                    const dateValue = normalizeDateStr(r.date || r.time);
-                    if (!dateValue) return;
-                    const rpmVal = (r.turns !== "" && r.turns !== null && r.turns !== undefined) ? Number(r.turns) : (r.rpm !== undefined ? Number(r.rpm) : undefined);
-                    const weightVal = (r.weight !== "" && r.weight !== null && r.weight !== undefined) ? Number(r.weight) : undefined;
-                    const memoVal = (r.memo || r.diary || "").trim();
-
-                    const idx = history.findIndex(item => normalizeDateStr(item.time) === dateValue);
-                    if (idx !== -1) {
-                        // 既存Bluetoothデータがある場合は、回転数・24時間内訳を壊さずに補完マージ
-                        const cur = history[idx];
-                        if ((!cur.rpm || cur.rpm === 0) && rpmVal !== undefined && !isNaN(rpmVal)) {
-                            cur.rpm = rpmVal;
-                        }
-                        if ((cur.weight === undefined || cur.weight === null) && weightVal !== undefined && !isNaN(weightVal)) {
-                            cur.weight = weightVal;
-                        }
-                        if ((!cur.diary || cur.diary.trim() === "") && memoVal !== "") {
-                            cur.diary = memoVal;
-                        }
-                        if (!cur.diameter && diameterVal) {
-                            cur.diameter = diameterVal;
-                        }
-                        totalMerged++;
-                    } else {
-                        history.push({
-                            time: dateValue,
-                            rpm: (rpmVal !== undefined && !isNaN(rpmVal)) ? rpmVal : 0,
-                            speed: 0,
-                            duration: 0,
-                            weight: (weightVal !== undefined && !isNaN(weightVal)) ? weightVal : undefined,
-                            hourly: new Array(24).fill(0),
-                            hourlyDur: new Array(24).fill(0),
-                            timeRange: "",
-                            diameter: diameterVal,
-                            diary: memoVal
-                        });
-                        if (history.length > 10000) history.shift();
-                        totalAdded++;
-                    }
-                });
-
-                history.sort((a, b) => new Date(a.time) - new Date(b.time));
-                localStorage.setItem(storageKey, JSON.stringify(history));
-            });
-
-            updateDeviceSelectOptions(lastTargetKey || getCurrentDeviceKey());
-            rebuildAndRedrawAll();
-            return { hamsterCount: payload.hamsters.length, totalAdded, totalMerged };
-        }
-
-        function handleManualJsonText(rawText) {
-            const parsed = JSON.parse(rawText);
-            const res = mergeManualHamsterJson(parsed);
-            alert(
-                `手動管理版から移行（マージ）完了しました！\n` +
-                `対象個体数: ${res.hamsterCount} 匹\n` +
-                `新規追加: ${res.totalAdded} 日分\n` +
-                `既存データ補完: ${res.totalMerged} 日分`
-            );
-            return res;
-        }
-
-        // 移行ボタン（JSONファイル選択）
-        document.getElementById('importManualJsonBtn').addEventListener('click', () => {
-            document.getElementById('importManualJsonFile').click();
-        });
-        document.getElementById('importManualJsonFile').addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                try {
-                    handleManualJsonText(ev.target.result);
-                } catch (err) {
-                    alert("JSONの読み込みに失敗しました: " + err.message);
-                }
-                e.target.value = "";
-            };
-            reader.readAsText(file, 'UTF-8');
-        });
-
-        // 移行ボタン（同一ブラウザ localStorage から取り込み）
-        document.getElementById('importManualStorageBtn').addEventListener('click', () => {
-            const raw = localStorage.getItem('hamster_manager_handoff_v1') || localStorage.getItem('hamster_manager_v2');
-            if (!raw) {
-                alert(
-                    "同じブラウザ内に手動管理版（hamster_maneger.html）のデータが見つかりませんでした。\n" +
-                    "※iPhoneでSafariからWebBLEへ移行する場合は、「📂 JSONファイルで移行（マージ）」をお使いください。"
-                );
-                return;
-            }
-            try {
-                const parsed = JSON.parse(raw);
-                if (!Array.isArray(parsed.hamsters) || parsed.hamsters.length === 0) {
-                    alert("取り込めるハムスターデータがありませんでした。");
-                    return;
-                }
-                if (!confirm(`同じブラウザ内から ${parsed.hamsters.length} 匹分の手動データが見つかりました。\n既存のカウンターデータを残したままマージしますか？`)) return;
-                handleManualJsonText(raw);
-                localStorage.removeItem('hamster_manager_handoff_v1');
-            } catch (err) {
-                alert("データの読み込みに失敗しました: " + err.message);
-            }
-        });
-
         renderRecentData(getDisplayLimit());
 
         document.getElementById('deviceSelect').addEventListener('change', (e) => {
@@ -1857,17 +1688,7 @@
         document.getElementById('importCsvFile').addEventListener('change', (e) => {
             const file = e.target.files[0]; if (!file) return;
             const reader = new FileReader();
-            reader.onload = (ev) => {
-                const raw = ev.target.result;
-                if (file.name.toLowerCase().endsWith('.json') || raw.trim().startsWith('{')) {
-                    try { handleManualJsonText(raw); }
-                    catch (err) { alert("JSONの読み込みに失敗しました: " + err.message); }
-                } else {
-                    const c = executeBulkCsvImport(raw);
-                    if (c > 0) alert(`${c} 件のデータをインポートしました！`);
-                }
-                e.target.value = "";
-            };
+            reader.onload = (ev) => { const c = executeBulkCsvImport(ev.target.result); if (c > 0) alert(`${c} 件のデータをインポートしました！`); e.target.value = ""; };
             reader.readAsText(file, 'UTF-8');
         });
         document.getElementById('importTextBtn').addEventListener('click', () => { document.getElementById('importTextArea').value = ""; document.getElementById('importModal').style.display = 'block'; });
@@ -1875,17 +1696,14 @@
         document.getElementById('execImportTextBtn').addEventListener('click', () => {
             const text = document.getElementById('importTextArea').value;
             if (!text || text.trim() === "") { alert("データが貼り付けられていません。"); return; }
-            if (text.trim().startsWith('{')) {
-                try { handleManualJsonText(text); }
-                catch (err) { alert("JSONの読み込みに失敗しました: " + err.message); }
-            } else {
-                const c = executeBulkCsvImport(text);
-                if (c > 0) alert(`${c} 件のデータをインポートしました！`);
-            }
+            const c = executeBulkCsvImport(text); if (c > 0) alert(`${c} 件のデータをインポートしました！`);
             document.getElementById('importModal').style.display = 'none';
         });
 
-        document.getElementById('barTargetSelect').addEventListener('change', () => rebuildAndRedrawAll());
+        barTargetSelect.addEventListener('change', () => {
+            localStorage.setItem(BAR_TARGET_KEY, barTargetSelect.value);
+            rebuildAndRedrawAll();
+        });
         const dateFilter = document.getElementById('dateFilter');
         const dateFilterBottom = document.getElementById('dateFilterBottom');
         function showDateDataAndAround(targetDateStr) { const n = normalizeDateStr(targetDateStr); syncDateInputs(n); renderDataAroundDate(n, getDisplayLimit()); }
