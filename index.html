@@ -105,7 +105,8 @@
         body.pc-layout .record-box,
         body.pc-layout .rpm-edit-box,
         body.pc-layout .transfer-box,
-        body.pc-layout .import-box {
+        body.pc-layout .import-box,
+        body.pc-layout .rtc-sync-box {
             max-width: 1340px;
             width: 100%;
             box-sizing: border-box;
@@ -150,15 +151,18 @@
         .device-box { background: #e3f2fd; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #90caf9; max-width: 610px; width: 100%; box-sizing: border-box; }
         .birthday-row { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #90caf9; font-size: 14px; }
 
-        /* RTCカレンダー送信パネル */
+        /* RTCカレンダー送信パネル（最下部配置） */
         .rtc-sync-box {
-            margin-top: 10px;
-            padding: 8px 10px;
-            background: rgba(255, 255, 255, 0.85);
-            border: 1px dashed #64b5f6;
-            border-radius: 6px;
+            width: 100%;
+            max-width: 610px;
+            margin: 18px auto 12px auto;
+            padding: 12px 14px;
+            background: #e3f2fd;
+            border: 1px solid #90caf9;
+            border-radius: 8px;
             font-size: 13px;
             text-align: center;
+            box-sizing: border-box;
         }
         .rtc-sync-controls {
             display: flex;
@@ -166,7 +170,7 @@
             justify-content: center;
             align-items: center;
             gap: 6px;
-            margin-top: 4px;
+            margin-top: 6px;
         }
         .rtc-sync-controls button {
             padding: 6px 10px;
@@ -180,15 +184,15 @@
             margin: 0;
         }
         .rtc-sync-status {
-            margin-top: 5px;
+            margin-top: 6px;
             font-size: 12.5px;
             font-weight: bold;
             color: #0d47a1;
             min-height: 18px;
         }
         .rtc-history-details {
-            margin-top: 6px;
-            border-top: 1px dashed #bbdefb;
+            margin-top: 8px;
+            border-top: 1px dashed #90caf9;
             padding-top: 6px;
             text-align: left;
         }
@@ -223,8 +227,8 @@
         }
         .rtc-history-item {
             font-size: 11.5px;
-            background: #f5faff;
-            border: 1px solid #d0e3f7;
+            background: #fff;
+            border: 1px solid #bbdefb;
             border-radius: 4px;
             padding: 3px 6px;
             display: flex;
@@ -338,6 +342,7 @@
             .weight-box { padding: 6px 8px; font-size: 12.5px; }
             .rpm-edit-box { padding: 8px 10px; font-size: 12.5px; }
             .transfer-box { padding: 10px 8px; font-size: 12.5px; }
+            .rtc-sync-box { padding: 10px 8px; font-size: 12px; }
             
             .chart-options-row {
                 font-size: 12px;
@@ -607,7 +612,7 @@
         <button id="layoutToggleBtn" type="button" class="layout-toggle-btn">💻 PC用表示に切替</button>
     </div>
     
-    <!-- 個体切り替え・接続・カレンダー送信・誕生日設定コントロール -->
+    <!-- 個体切り替え・接続・誕生日設定コントロール -->
     <div class="device-box">
         <label for="deviceSelect"><b>表示する個体:</b> </label>
         <select id="deviceSelect" style="font-weight: bold; color: #0d47a1; font-size: 16px;"></select><br>
@@ -616,37 +621,6 @@
         <br>
         <button id="addDeviceBtn" style="font-size: 13px; padding: 6px 10px; margin-top: 6px;">＋ 新規個体を手動追加</button>
         <button id="renameBtn" style="font-size: 13px; padding: 6px 10px; margin-top: 6px;">個体名（表示名）を変更</button>
-
-        <!-- RTCカレンダー（時刻）送信パネル -->
-        <div class="rtc-sync-box" id="rtcSyncBox">
-            <div style="font-weight: bold; color: #0d47a1;">🕒 カウンター時計（RTC）同期（キー4押下後に送信）</div>
-            <div class="rtc-sync-controls">
-                <button id="btnSyncRtc" type="button" style="background-color: #e3f2fd; border-color: #64b5f6; color: #0d47a1;">カレンダー送信</button>
-                <button id="btnSyncRtcZero" type="button" style="background-color: #e8f5e9; border-color: #66bb6a; color: #1b5e20;">00秒合わせ送信</button>
-                <label for="rtcOffsetSec">補正:
-                    <select id="rtcOffsetSec">
-                        <option value="0">0秒</option>
-                        <option value="1">1秒</option>
-                        <option value="2" selected>2秒</option>
-                        <option value="3">3秒</option>
-                    </select>
-                </label>
-                <label style="font-size: 12.5px; cursor: pointer;">
-                    <input id="rtcSoundEnabled" type="checkbox" checked style="margin: 0 3px 0 0; padding: 0; vertical-align: middle;" />確認音
-                </label>
-            </div>
-            <div id="rtcSyncStatus" class="rtc-sync-status">未送信</div>
-            <details id="rtcHistoryDetails" class="rtc-history-details">
-                <summary class="rtc-history-summary">
-                    <span>▶ 直近の時刻同期履歴（<span id="rtcHistoryCount">0</span>件）</span>
-                    <span class="rtc-history-summary-right">
-                        <span id="rtcHistoryLatestBadge" class="rtc-badge">未送信</span>
-                        <button id="btnClearRtcHistory" type="button" style="padding: 2px 8px; font-size: 11px; margin: 0;">履歴クリア</button>
-                    </span>
-                </summary>
-                <ul id="rtcSyncHistoryList" class="rtc-history-list"></ul>
-            </details>
-        </div>
         
         <div class="birthday-row">
             <label for="birthdayInput"><b>🎂 誕生年月日:</b> </label>
@@ -848,6 +822,37 @@
         <button id="downloadCsvBtn" style="background-color: #e8f5e9; border: 1px solid #4caf50;">選択個体CSV保存</button>
         <button id="downloadAllCsvBtn" style="background-color: #e3f2fd; border: 1px solid #2196f3;">全個体CSV保存</button>
         <button id="clearBtn" style="color: red;">データ全消去</button>
+    </div>
+
+    <!-- RTCカレンダー（時刻）送信パネル（ダッシュボード最下部） -->
+    <div class="rtc-sync-box" id="rtcSyncBox">
+        <div style="font-weight: bold; color: #0d47a1;">🕒 カウンター時計（RTC）同期（キー4押下後に送信）</div>
+        <div class="rtc-sync-controls">
+            <button id="btnSyncRtc" type="button" style="background-color: #fff; border-color: #64b5f6; color: #0d47a1;">カレンダー送信</button>
+            <button id="btnSyncRtcZero" type="button" style="background-color: #e8f5e9; border-color: #66bb6a; color: #1b5e20;">00秒合わせ送信</button>
+            <label for="rtcOffsetSec">補正:
+                <select id="rtcOffsetSec">
+                    <option value="0">0秒</option>
+                    <option value="1">1秒</option>
+                    <option value="2" selected>2秒</option>
+                    <option value="3">3秒</option>
+                </select>
+            </label>
+            <label style="font-size: 12.5px; cursor: pointer;">
+                <input id="rtcSoundEnabled" type="checkbox" checked style="margin: 0 3px 0 0; padding: 0; vertical-align: middle;" />確認音
+            </label>
+        </div>
+        <div id="rtcSyncStatus" class="rtc-sync-status">未送信</div>
+        <details id="rtcHistoryDetails" class="rtc-history-details">
+            <summary class="rtc-history-summary">
+                <span>▶ 直近の時刻同期履歴（<span id="rtcHistoryCount">0</span>件）</span>
+                <span class="rtc-history-summary-right">
+                    <span id="rtcHistoryLatestBadge" class="rtc-badge">未送信</span>
+                    <button id="btnClearRtcHistory" type="button" style="padding: 2px 8px; font-size: 11px; margin: 0;">履歴クリア</button>
+                </span>
+            </summary>
+            <ul id="rtcSyncHistoryList" class="rtc-history-list"></ul>
+        </details>
     </div>
 
     <div id="csvModal" class="modal-overlay">
