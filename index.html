@@ -186,24 +186,34 @@
             color: #0d47a1;
             min-height: 18px;
         }
-        .rtc-history-wrap {
+        .rtc-history-details {
             margin-top: 6px;
             border-top: 1px dashed #bbdefb;
             padding-top: 6px;
             text-align: left;
         }
-        .rtc-history-head {
+        .rtc-history-summary {
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 8px;
             font-size: 12px;
             font-weight: bold;
             color: #1565c0;
-            margin-bottom: 4px;
+            cursor: pointer;
+            list-style: none;
+            padding: 3px 2px;
+        }
+        .rtc-history-summary::-webkit-details-marker { display: none; }
+        .rtc-history-summary-right {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
         }
         .rtc-history-list {
             list-style: none;
-            margin: 0;
+            margin: 6px 0 0 0;
             padding: 0;
             max-height: 130px;
             overflow-y: auto;
@@ -626,13 +636,16 @@
                 </label>
             </div>
             <div id="rtcSyncStatus" class="rtc-sync-status">未送信</div>
-            <div class="rtc-history-wrap">
-                <div class="rtc-history-head">
-                    <span>直近の時刻同期履歴</span>
-                    <button id="btnClearRtcHistory" type="button" style="padding: 2px 8px; font-size: 11px; margin: 0;">履歴クリア</button>
-                </div>
+            <details id="rtcHistoryDetails" class="rtc-history-details">
+                <summary class="rtc-history-summary">
+                    <span>▶ 直近の時刻同期履歴（<span id="rtcHistoryCount">0</span>件）</span>
+                    <span class="rtc-history-summary-right">
+                        <span id="rtcHistoryLatestBadge" class="rtc-badge">未送信</span>
+                        <button id="btnClearRtcHistory" type="button" style="padding: 2px 8px; font-size: 11px; margin: 0;">履歴クリア</button>
+                    </span>
+                </summary>
                 <ul id="rtcSyncHistoryList" class="rtc-history-list"></ul>
-            </div>
+            </details>
         </div>
         
         <div class="birthday-row">
@@ -1566,6 +1579,7 @@
         const RTC_OFFSET_KEY = 'gigi_rtc_offset_sec';
         const RTC_SOUND_KEY = 'gigi_rtc_sound_enabled';
         const RTC_HISTORY_KEY = 'gigi_rtc_sync_history_v1';
+        const RTC_HISTORY_OPEN_KEY = 'gigi_rtc_history_open';
         const RTC_HISTORY_MAX = 20;
 
         const rtcState = {
@@ -1670,8 +1684,34 @@
             return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
         }
 
+        function syncRtcHistorySummary(list = loadRtcHistory()) {
+            const countEl = document.getElementById('rtcHistoryCount');
+            const badgeEl = document.getElementById('rtcHistoryLatestBadge');
+            const detailsEl = document.getElementById('rtcHistoryDetails');
+            const titleSpan = detailsEl ? detailsEl.querySelector('.rtc-history-summary > span:first-child') : null;
+
+            if (countEl) countEl.textContent = String(list.length);
+            if (titleSpan) {
+                const arrow = detailsEl && detailsEl.open ? '▼' : '▶';
+                titleSpan.innerHTML = `${arrow} 直近の時刻同期履歴（<span id="rtcHistoryCount">${list.length}</span>件）`;
+            }
+            if (!badgeEl) return;
+
+            const latest = list[0];
+            badgeEl.className = 'rtc-badge';
+            if (!latest) {
+                badgeEl.textContent = '未送信';
+                return;
+            }
+            const st = String(latest.status || 'PENDING');
+            badgeEl.classList.add(st.toLowerCase());
+            const rtt = typeof latest.rttMs === 'number' ? ` ${(latest.rttMs / 1000).toFixed(2)}s` : '';
+            badgeEl.textContent = `${st}${rtt}`;
+        }
+
         function renderRtcHistory(list = loadRtcHistory()) {
             const ul = document.getElementById('rtcSyncHistoryList');
+            syncRtcHistorySummary(list);
             if (!ul) return;
             if (list.length === 0) {
                 ul.innerHTML = '<li class="rtc-history-item">同期履歴はありません</li>';
@@ -1865,11 +1905,22 @@
         const savedRtcSound = localStorage.getItem(RTC_SOUND_KEY);
         if (savedRtcSound !== null) document.getElementById('rtcSoundEnabled').checked = savedRtcSound === 'true';
 
+        const rtcHistoryDetails = document.getElementById('rtcHistoryDetails');
+        if (rtcHistoryDetails) {
+            rtcHistoryDetails.open = localStorage.getItem(RTC_HISTORY_OPEN_KEY) === 'true';
+            rtcHistoryDetails.addEventListener('toggle', () => {
+                localStorage.setItem(RTC_HISTORY_OPEN_KEY, String(rtcHistoryDetails.open));
+                syncRtcHistorySummary();
+            });
+        }
+
         document.getElementById('btnSyncRtc').addEventListener('click', sendRtcTimeToCounter);
         document.getElementById('btnSyncRtcZero').addEventListener('click', toggleZeroSecondRtcSync);
         document.getElementById('rtcOffsetSec').addEventListener('change', (e) => localStorage.setItem(RTC_OFFSET_KEY, e.target.value));
         document.getElementById('rtcSoundEnabled').addEventListener('change', (e) => localStorage.setItem(RTC_SOUND_KEY, String(e.target.checked)));
-        document.getElementById('btnClearRtcHistory').addEventListener('click', () => {
+        document.getElementById('btnClearRtcHistory').addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
             localStorage.removeItem(RTC_HISTORY_KEY);
             renderRtcHistory([]);
         });
