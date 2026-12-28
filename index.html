@@ -111,8 +111,6 @@
             box-sizing: border-box;
         }
 
-        
-        
         /* PC用レイアウト：選択個体・日の確定データ と 時刻別詳細 を横並び */
         body.pc-layout .pc-stats-top-row {
             display: flex;
@@ -149,8 +147,94 @@
         }
 
         #statsContainer { margin-top: 15px; font-size: 15px; background-color: #f9f9f9; padding: 12px 18px; border-radius: 8px; display: inline-block; text-align: left; border: 1px solid #e0e0e0; line-height: 1.8; width: 100%; max-width: 610px; box-sizing: border-box; }
-        .device-box { background: #e3f2fd; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #90caf9; }
+        .device-box { background: #e3f2fd; padding: 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #90caf9; max-width: 610px; width: 100%; box-sizing: border-box; }
         .birthday-row { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #90caf9; font-size: 14px; }
+
+        /* RTCカレンダー送信パネル */
+        .rtc-sync-box {
+            margin-top: 10px;
+            padding: 8px 10px;
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px dashed #64b5f6;
+            border-radius: 6px;
+            font-size: 13px;
+            text-align: center;
+        }
+        .rtc-sync-controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 6px;
+            margin-top: 4px;
+        }
+        .rtc-sync-controls button {
+            padding: 6px 10px;
+            font-size: 13px;
+            font-weight: bold;
+            margin: 0;
+        }
+        .rtc-sync-controls select {
+            padding: 5px 6px;
+            font-size: 13px;
+            margin: 0;
+        }
+        .rtc-sync-status {
+            margin-top: 5px;
+            font-size: 12.5px;
+            font-weight: bold;
+            color: #0d47a1;
+            min-height: 18px;
+        }
+        .rtc-history-wrap {
+            margin-top: 6px;
+            border-top: 1px dashed #bbdefb;
+            padding-top: 6px;
+            text-align: left;
+        }
+        .rtc-history-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            font-weight: bold;
+            color: #1565c0;
+            margin-bottom: 4px;
+        }
+        .rtc-history-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            max-height: 130px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .rtc-history-item {
+            font-size: 11.5px;
+            background: #f5faff;
+            border: 1px solid #d0e3f7;
+            border-radius: 4px;
+            padding: 3px 6px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            align-items: center;
+        }
+        .rtc-badge {
+            display: inline-block;
+            padding: 1px 6px;
+            border-radius: 10px;
+            font-size: 10.5px;
+            font-weight: bold;
+            background: #e0e0e0;
+            color: #333;
+        }
+        .rtc-badge.ok { background: #c8e6c9; color: #1b5e20; }
+        .rtc-badge.err, .rtc-badge.fail { background: #ffcdd2; color: #b71c1c; }
+        .rtc-badge.timeout, .rtc-badge.no_ack, .rtc-badge.disconnected, .rtc-badge.reconnected { background: #ffe0b2; color: #e65100; }
+
         .weight-box { background: #f1f8e9; padding: 8px 12px; border-radius: 8px; display: inline-block; margin-bottom: 10px; border: 1px solid #c8e6c9; }
         .rpm-edit-box {
             width: 100%;
@@ -513,7 +597,7 @@
         <button id="layoutToggleBtn" type="button" class="layout-toggle-btn">💻 PC用表示に切替</button>
     </div>
     
-    <!-- 個体切り替え・接続・誕生日設定コントロール -->
+    <!-- 個体切り替え・接続・カレンダー送信・誕生日設定コントロール -->
     <div class="device-box">
         <label for="deviceSelect"><b>表示する個体:</b> </label>
         <select id="deviceSelect" style="font-weight: bold; color: #0d47a1; font-size: 16px;"></select><br>
@@ -522,6 +606,34 @@
         <br>
         <button id="addDeviceBtn" style="font-size: 13px; padding: 6px 10px; margin-top: 6px;">＋ 新規個体を手動追加</button>
         <button id="renameBtn" style="font-size: 13px; padding: 6px 10px; margin-top: 6px;">個体名（表示名）を変更</button>
+
+        <!-- RTCカレンダー（時刻）送信パネル -->
+        <div class="rtc-sync-box" id="rtcSyncBox">
+            <div style="font-weight: bold; color: #0d47a1;">🕒 カウンター時計（RTC）同期（キー4押下後に送信）</div>
+            <div class="rtc-sync-controls">
+                <button id="btnSyncRtc" type="button" style="background-color: #e3f2fd; border-color: #64b5f6; color: #0d47a1;">カレンダー送信</button>
+                <button id="btnSyncRtcZero" type="button" style="background-color: #e8f5e9; border-color: #66bb6a; color: #1b5e20;">00秒合わせ送信</button>
+                <label for="rtcOffsetSec">補正:
+                    <select id="rtcOffsetSec">
+                        <option value="0">0秒</option>
+                        <option value="1">1秒</option>
+                        <option value="2" selected>2秒</option>
+                        <option value="3">3秒</option>
+                    </select>
+                </label>
+                <label style="font-size: 12.5px; cursor: pointer;">
+                    <input id="rtcSoundEnabled" type="checkbox" checked style="margin: 0 3px 0 0; padding: 0; vertical-align: middle;" />確認音
+                </label>
+            </div>
+            <div id="rtcSyncStatus" class="rtc-sync-status">未送信</div>
+            <div class="rtc-history-wrap">
+                <div class="rtc-history-head">
+                    <span>直近の時刻同期履歴</span>
+                    <button id="btnClearRtcHistory" type="button" style="padding: 2px 8px; font-size: 11px; margin: 0;">履歴クリア</button>
+                </div>
+                <ul id="rtcSyncHistoryList" class="rtc-history-list"></ul>
+            </div>
+        </div>
         
         <div class="birthday-row">
             <label for="birthdayInput"><b>🎂 誕生年月日:</b> </label>
@@ -1450,10 +1562,337 @@
             }
         });
 
+        // ---------------- RTC カレンダー送信・00秒カウントダウン・確認音・履歴 ----------------
+        const RTC_OFFSET_KEY = 'gigi_rtc_offset_sec';
+        const RTC_SOUND_KEY = 'gigi_rtc_sound_enabled';
+        const RTC_HISTORY_KEY = 'gigi_rtc_sync_history_v1';
+        const RTC_HISTORY_MAX = 20;
+
+        const rtcState = {
+            txChar: null,
+            isSyncing: false,
+            lastSentMs: 0,
+            lastOffsetSec: 0,
+            ackTimerId: null,
+            pendingId: null,
+            countdownTimerId: null,
+            countdownTargetMs: 0,
+            audioCtx: null,
+            lastBeepSec: 0
+        };
+
+        const setRtcStatus = (msg) => {
+            const el = document.getElementById('rtcSyncStatus');
+            if (el) el.textContent = msg;
+        };
+
+        function getRtcOffsetSec() {
+            const sel = document.getElementById('rtcOffsetSec');
+            const v = sel ? Number(sel.value) : Number(localStorage.getItem(RTC_OFFSET_KEY) ?? 2);
+            return Number.isFinite(v) ? Math.max(0, Math.min(10, v)) : 2;
+        }
+
+        function formatRtcCmd(offsetSec, baseDate = new Date()) {
+            const d = new Date(baseDate.getTime() + offsetSec * 1000);
+            return `T${pad2(d.getFullYear() % 100)}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
+        }
+
+        function isRtcSoundOn() {
+            const cb = document.getElementById('rtcSoundEnabled');
+            if (cb) return cb.checked;
+            const saved = localStorage.getItem(RTC_SOUND_KEY);
+            return saved === null ? true : saved === 'true';
+        }
+
+        function ensureRtcAudioContext() {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            if (!rtcState.audioCtx) rtcState.audioCtx = new AudioCtx();
+            if (rtcState.audioCtx.state === 'suspended') {
+                rtcState.audioCtx.resume().catch(() => {});
+            }
+            return rtcState.audioCtx;
+        }
+
+        function playTone(freqHz, durationSec, delaySec = 0, gainPeak = 0.08, type = 'sine') {
+            if (!isRtcSoundOn()) return;
+            const ctx = ensureRtcAudioContext();
+            if (!ctx) return;
+            const t0 = ctx.currentTime + delaySec;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freqHz, t0);
+            gain.gain.setValueAtTime(0.0001, t0);
+            gain.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durationSec);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t0);
+            osc.stop(t0 + durationSec + 0.02);
+        }
+
+        function playCountdownTickBeep(remainSec) {
+            if (remainSec === 3 || remainSec === 2) playTone(880, 0.065, 0, 0.07, 'triangle');
+            else if (remainSec === 1) playTone(1046.5, 0.08, 0, 0.085, 'triangle');
+        }
+
+        function playRtcSyncedBeep() {
+            playTone(1046.5, 0.09, 0, 0.08, 'sine');
+            playTone(1318.5, 0.14, 0.10, 0.09, 'sine');
+        }
+
+        function playRtcErrorBeep(kind = 'err') {
+            if (kind === 'timeout') {
+                playTone(240, 0.22, 0, 0.08, 'sawtooth');
+            } else {
+                playTone(330, 0.08, 0, 0.075, 'sawtooth');
+                playTone(260, 0.12, 0.09, 0.075, 'sawtooth');
+            }
+        }
+
+        function loadRtcHistory() {
+            try {
+                const parsed = JSON.parse(localStorage.getItem(RTC_HISTORY_KEY) || '[]');
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function saveRtcHistory(list) {
+            try {
+                localStorage.setItem(RTC_HISTORY_KEY, JSON.stringify(list.slice(0, RTC_HISTORY_MAX)));
+            } catch (_) {}
+        }
+
+        function formatShortNow(d = new Date()) {
+            return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+        }
+
+        function renderRtcHistory(list = loadRtcHistory()) {
+            const ul = document.getElementById('rtcSyncHistoryList');
+            if (!ul) return;
+            if (list.length === 0) {
+                ul.innerHTML = '<li class="rtc-history-item">同期履歴はありません</li>';
+                return;
+            }
+            ul.innerHTML = list.map((it) => {
+                const badgeClass = String(it.status || 'pending').toLowerCase();
+                const rttText = typeof it.rttMs === 'number' ? ` / ${(it.rttMs / 1000).toFixed(2)}s` : '';
+                return `<li class="rtc-history-item">
+                    <span>${escapeHtml(it.at || '')}</span>
+                    <span class="rtc-badge ${escapeHtml(badgeClass)}">${escapeHtml(it.status || 'PENDING')}</span>
+                    <span style="font-family: monospace;">[${escapeHtml(it.mode || '')}] ${escapeHtml(it.cmd || '')} (+${it.offsetSec ?? 0}s${rttText})</span>
+                    <span>${escapeHtml(it.detail || '')}</span>
+                </li>`;
+            }).join('');
+        }
+
+        function appendRtcHistory(entry) {
+            const list = loadRtcHistory();
+            list.unshift(entry);
+            saveRtcHistory(list);
+            renderRtcHistory(list);
+        }
+
+        function updatePendingRtcHistory(patch) {
+            if (!rtcState.pendingId) {
+                renderRtcHistory();
+                return;
+            }
+            const list = loadRtcHistory();
+            const idx = list.findIndex((item) => item.id === rtcState.pendingId);
+            if (idx >= 0) {
+                list[idx] = { ...list[idx], ...patch };
+                saveRtcHistory(list);
+            }
+            rtcState.pendingId = null;
+            renderRtcHistory(list);
+        }
+
+        function clearRtcAckTimer() {
+            if (rtcState.ackTimerId !== null) {
+                clearTimeout(rtcState.ackTimerId);
+                rtcState.ackTimerId = null;
+            }
+        }
+
+        function stopRtcCountdown(nextStatusText = null) {
+            if (rtcState.countdownTimerId !== null) {
+                clearInterval(rtcState.countdownTimerId);
+                rtcState.countdownTimerId = null;
+            }
+            rtcState.lastBeepSec = 0;
+            const btnZero = document.getElementById('btnSyncRtcZero');
+            if (btnZero) btnZero.textContent = '00秒合わせ送信';
+            if (nextStatusText) setRtcStatus(nextStatusText);
+        }
+
+        async function sendRtcCommandNow(offsetSec, modeLabel = '手動') {
+            if (!rtcState.txChar) {
+                setRtcStatus('Bluetooth未接続です');
+                return;
+            }
+            if (rtcState.isSyncing) return;
+
+            const nowDate = new Date();
+            const targetDate = new Date(nowDate.getTime() + offsetSec * 1000);
+            const cmd = formatRtcCmd(offsetSec, nowDate);
+            const payload = new TextEncoder().encode(`${cmd}\n`);
+            const entryId = `rtc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+            try {
+                clearRtcAckTimer();
+                rtcState.isSyncing = true;
+                rtcState.lastSentMs = Date.now();
+                rtcState.lastOffsetSec = offsetSec;
+                rtcState.pendingId = entryId;
+
+                appendRtcHistory({
+                    id: entryId,
+                    at: formatShortNow(nowDate),
+                    mode: modeLabel,
+                    cmd,
+                    offsetSec,
+                    status: 'PENDING',
+                    rttMs: null,
+                    detail: '応答待ち'
+                });
+
+                const hhmmss = `${pad2(targetDate.getHours())}:${pad2(targetDate.getMinutes())}:${pad2(targetDate.getSeconds())}`;
+                setRtcStatus(`${modeLabel === '00秒' ? '00秒送信中' : '送信中'} (${hhmmss} / ${cmd})...`);
+
+                if (rtcState.txChar.properties && rtcState.txChar.properties.writeWithoutResponse) {
+                    await rtcState.txChar.writeValueWithoutResponse(payload);
+                } else {
+                    await rtcState.txChar.writeValue(payload);
+                }
+
+                rtcState.ackTimerId = setTimeout(() => {
+                    if (rtcState.isSyncing) {
+                        rtcState.isSyncing = false;
+                        rtcState.ackTimerId = null;
+                        playRtcErrorBeep('timeout');
+                        setRtcStatus('送信済み（5秒間応答なし・LCDを確認）');
+                        updatePendingRtcHistory({ status: 'NO_ACK', detail: '5秒間応答なし' });
+                    }
+                }, 5000);
+            } catch (err) {
+                clearRtcAckTimer();
+                rtcState.isSyncing = false;
+                playRtcErrorBeep('err');
+                setRtcStatus(`送信失敗: ${err.message}`);
+                updatePendingRtcHistory({ status: 'FAIL', detail: err.message });
+            }
+        }
+
+        function sendRtcTimeToCounter() {
+            if (!rtcState.txChar) {
+                setRtcStatus('Bluetooth未接続です');
+                return;
+            }
+            stopRtcCountdown();
+            ensureRtcAudioContext();
+            sendRtcCommandNow(getRtcOffsetSec(), '手動');
+        }
+
+        function toggleZeroSecondRtcSync() {
+            if (rtcState.countdownTimerId !== null) {
+                stopRtcCountdown('00秒合わせをキャンセルしました');
+                return;
+            }
+            if (!rtcState.txChar) {
+                setRtcStatus('Bluetooth未接続です');
+                return;
+            }
+            if (rtcState.isSyncing) return;
+
+            ensureRtcAudioContext();
+            const offsetSec = getRtcOffsetSec();
+            const nextMinute = new Date();
+            nextMinute.setMilliseconds(0);
+            nextMinute.setSeconds(0);
+            nextMinute.setMinutes(nextMinute.getMinutes() + 1);
+            let targetMs = nextMinute.getTime() - offsetSec * 1000;
+            if (targetMs - Date.now() < 250) targetMs += 60000;
+
+            rtcState.countdownTargetMs = targetMs;
+            rtcState.lastBeepSec = 0;
+
+            const btnZero = document.getElementById('btnSyncRtcZero');
+            if (btnZero) btnZero.textContent = 'キャンセル';
+
+            const tick = () => {
+                if (!rtcState.txChar) {
+                    stopRtcCountdown('BLE切断のため00秒待機を中止');
+                    return;
+                }
+                const remainMs = rtcState.countdownTargetMs - Date.now();
+                const remainSec = Math.max(0, Math.ceil(remainMs / 1000));
+                if (remainMs > 40) {
+                    if (remainSec <= 3 && remainSec >= 1 && rtcState.lastBeepSec !== remainSec) {
+                        rtcState.lastBeepSec = remainSec;
+                        playCountdownTickBeep(remainSec);
+                    }
+                    const warn = remainSec <= 3 ? ' [間もなく送信]' : '';
+                    setRtcStatus(`00秒待機中: あと ${remainSec}秒 (補正+${offsetSec}s)${warn}`);
+                    return;
+                }
+                stopRtcCountdown();
+                sendRtcCommandNow(offsetSec, '00秒');
+            };
+            tick();
+            rtcState.countdownTimerId = setInterval(tick, 100);
+        }
+
+        function resetRtcSessionOnReconnect(statusText = 'BLE接続済み（キー4後に送信可）') {
+            clearRtcAckTimer();
+            stopRtcCountdown();
+            if (rtcState.pendingId) {
+                updatePendingRtcHistory({ status: 'RECONNECTED', detail: '再接続により中断' });
+            }
+            rtcState.isSyncing = false;
+            rtcState.lastSentMs = 0;
+            rtcState.lastOffsetSec = 0;
+            rtcState.pendingId = null;
+            receiveBuffer = "";
+            setRtcStatus(statusText);
+        }
+
+        const savedRtcOffset = localStorage.getItem(RTC_OFFSET_KEY);
+        if (savedRtcOffset !== null) document.getElementById('rtcOffsetSec').value = savedRtcOffset;
+        const savedRtcSound = localStorage.getItem(RTC_SOUND_KEY);
+        if (savedRtcSound !== null) document.getElementById('rtcSoundEnabled').checked = savedRtcSound === 'true';
+
+        document.getElementById('btnSyncRtc').addEventListener('click', sendRtcTimeToCounter);
+        document.getElementById('btnSyncRtcZero').addEventListener('click', toggleZeroSecondRtcSync);
+        document.getElementById('rtcOffsetSec').addEventListener('change', (e) => localStorage.setItem(RTC_OFFSET_KEY, e.target.value));
+        document.getElementById('rtcSoundEnabled').addEventListener('change', (e) => localStorage.setItem(RTC_SOUND_KEY, String(e.target.checked)));
+        document.getElementById('btnClearRtcHistory').addEventListener('click', () => {
+            localStorage.removeItem(RTC_HISTORY_KEY);
+            renderRtcHistory([]);
+        });
+        renderRtcHistory();
+
+        // ---------------- Bluetooth 接続・切断・受信（既存CSV＋RTC応答統合） ----------------
         const connectBtn = document.getElementById('connectBtn');
         const disconnectBtn = document.getElementById('disconnectBtn');
-        let receiveBuffer = "", globalBluetoothDevice = null, connectedDeviceKey = null;
+        let receiveBuffer = "", globalBluetoothDevice = null, connectedDeviceKey = null, activeBleCharacteristic = null;
+
         function onDisconnected() {
+            clearRtcAckTimer();
+            stopRtcCountdown('BLE切断のため中止');
+            if (rtcState.isSyncing && rtcState.pendingId) {
+                updatePendingRtcHistory({ status: 'DISCONNECTED', detail: 'BLE切断' });
+            }
+            rtcState.isSyncing = false;
+            rtcState.txChar = null;
+            receiveBuffer = "";
+            if (activeBleCharacteristic) {
+                try { activeBleCharacteristic.removeEventListener('characteristicvaluechanged', handleData); } catch (_) {}
+                activeBleCharacteristic = null;
+            }
             connectBtn.textContent = 'Bluetooth 接続';
             disconnectBtn.style.display = 'none';
             globalBluetoothDevice = null;
@@ -1463,12 +1902,22 @@
             try {
                 const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [0xFFE0] }], optionalServices: [0xFFE0] });
                 globalBluetoothDevice = device;
+                device.removeEventListener('gattserverdisconnected', onDisconnected);
                 device.addEventListener('gattserverdisconnected', onDisconnected);
                 const server = await device.gatt.connect();
                 const service = await server.getPrimaryService(0xFFE0);
                 const characteristic = await service.getCharacteristic(0xFFE1);
-                await characteristic.startNotifications();
+
+                resetRtcSessionOnReconnect('再接続中（通知設定中）...');
+                if (activeBleCharacteristic) {
+                    try { activeBleCharacteristic.removeEventListener('characteristicvaluechanged', handleData); } catch (_) {}
+                }
+                activeBleCharacteristic = characteristic;
+                rtcState.txChar = characteristic;
                 characteristic.addEventListener('characteristicvaluechanged', handleData);
+                await characteristic.startNotifications();
+                setRtcStatus('BLE接続済み（キー4後に送信可）');
+
                 disconnectBtn.style.display = 'inline-block';
                 let detectedName = (device.name && device.name.trim() !== "") ? device.name.trim() : "Unknown_Device";
                 connectedDeviceKey = detectedName;
@@ -1505,12 +1954,44 @@
         });
         function handleData(event) {
             receiveBuffer += new TextDecoder('utf-8').decode(event.target.value);
-            let lines = receiveBuffer.split('\n');
-            receiveBuffer = lines.pop();
+            let lines = receiveBuffer.split(/\r?\n/);
+            receiveBuffer = lines.pop() ?? "";
             const targetKey = connectedDeviceKey || (globalBluetoothDevice && globalBluetoothDevice.name ? globalBluetoothDevice.name.trim() : null);
             for (let line of lines) {
                 line = line.trim();
-                if (line.length > 0) processCSV(line, targetKey, false);
+                if (line.length === 0) continue;
+
+                // RTC同期応答の判定（CSV受信と共存）
+                if (line.startsWith('OK,RTC_SYNCED')) {
+                    clearRtcAckTimer();
+                    rtcState.isSyncing = false;
+                    playRtcSyncedBeep();
+                    const rttMs = rtcState.lastSentMs ? (Date.now() - rtcState.lastSentMs) : null;
+                    const rttText = rttMs !== null ? ` / 応答 ${(rttMs / 1000).toFixed(2)}s` : '';
+                    setRtcStatus(`同期完了 (OK, 補正+${rtcState.lastOffsetSec}s${rttText})`);
+                    updatePendingRtcHistory({ status: 'OK', rttMs, detail: 'OK,RTC_SYNCED' });
+                    continue;
+                }
+                if (line.startsWith('ERR,TIME_FMT')) {
+                    clearRtcAckTimer();
+                    rtcState.isSyncing = false;
+                    playRtcErrorBeep('err');
+                    setRtcStatus('書式エラー (ERR,TIME_FMT) - キー4を再確認');
+                    updatePendingRtcHistory({ status: 'ERR', detail: 'ERR,TIME_FMT' });
+                    continue;
+                }
+                if (line.startsWith('TIMEOUT')) {
+                    clearRtcAckTimer();
+                    stopRtcCountdown();
+                    rtcState.isSyncing = false;
+                    playRtcErrorBeep('timeout');
+                    setRtcStatus('カウンター側タイムアウト - キー4を再押下');
+                    updatePendingRtcHistory({ status: 'TIMEOUT', detail: 'カウンター側タイムアウト' });
+                    continue;
+                }
+
+                // 従来のCSV受信処理
+                processCSV(line, targetKey, false);
             }
         }
 
