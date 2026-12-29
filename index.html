@@ -754,11 +754,11 @@
     </div>
 
     <div class="accumulated-box">
-        <b>【本体累計記録】</b> 累計回転数: <span id="displayAccumulatedRpm" style="font-weight: bold; color: #d32f2f;">-- 回</span>
+        <b>【累計記録（ダッシュボード算出）】</b> 累計回転数: <span id="displayAccumulatedRpm" style="font-weight: bold; color: #d32f2f;">-- 回</span>
     </div>
 
     <div id="recordContainer" class="record-box">
-        <b class="title" id="recordTitle">【最高記録】</b>
+        <b class="title" id="recordTitle">【最高記録（ダッシュボード算出・全期間）】</b>
         最高回転数（1日）: <span id="displayMaxRpmRecord" style="font-weight: bold; color: #ad1457;">記録なし</span><br>
         最高平均速度（1日）: <span id="displayMaxSpeedRecord" style="font-weight: bold; color: #ad1457;">記録なし</span>
     </div>
@@ -826,7 +826,7 @@
 
     <!-- RTCカレンダー（時刻）送信パネル（ダッシュボード最下部） -->
     <div class="rtc-sync-box" id="rtcSyncBox">
-        <div style="font-weight: bold; color: #0d47a1;">🕒 カウンター時計（RTC）同期（キー4押下後に送信）</div>
+        <div style="font-weight: bold; color: #0d47a1;">🕒 カウンター時計（RTC）同期（キー4ダブルプッシュ後に送信）</div>
         <div class="rtc-sync-controls">
             <button id="btnSyncRtc" type="button" style="background-color: #fff; border-color: #64b5f6; color: #0d47a1;">カレンダー送信</button>
             <button id="btnSyncRtcZero" type="button" style="background-color: #e8f5e9; border-color: #66bb6a; color: #1b5e20;">00秒合わせ送信</button>
@@ -1029,6 +1029,66 @@
         }
         function getStorageKey() { return `wheelData_${getCurrentDeviceKey()}`; }
 
+        // ダッシュボードの履歴データから累計回転数・1日最高回転数・1日最高平均速度を再計算して保存
+        function recalculateDeviceDerivedMetrics(deviceKey = getCurrentDeviceKey()) {
+            const storageKey = `wheelData_${deviceKey}`;
+            let history = JSON.parse(localStorage.getItem(storageKey)) || [];
+            if (!Array.isArray(history) || history.length === 0) {
+                return {
+                    history: [],
+                    accumulatedRpm: 0,
+                    maxRpm: 0,
+                    maxRpmDate: "",
+                    maxSpeed: 0,
+                    maxSpeedDate: ""
+                };
+            }
+
+            history.sort((a, b) => new Date(a.time) - new Date(b.time));
+
+            let totalRpm = 0;
+            let bestRpm = 0;
+            let bestRpmDate = "";
+            let bestSpeed = 0;
+            let bestSpeedDate = "";
+
+            history.forEach(item => {
+                const dStr = normalizeDateStr(item.time);
+                const rpmVal = Number(item.rpm) || 0;
+                const speedVal = Number(item.speed) || 0;
+
+                totalRpm += rpmVal;
+
+                if (rpmVal > bestRpm) {
+                    bestRpm = rpmVal;
+                    bestRpmDate = dStr;
+                }
+                if (speedVal > bestSpeed) {
+                    bestSpeed = speedVal;
+                    bestSpeedDate = dStr;
+                }
+            });
+
+            history = history.map(item => ({
+                ...item,
+                accumulatedRpm: totalRpm,
+                maxRpm: bestRpm,
+                maxRpmDate: bestRpmDate,
+                maxSpeed: bestSpeed,
+                maxSpeedDate: bestSpeedDate
+            }));
+
+            localStorage.setItem(storageKey, JSON.stringify(history));
+            return {
+                history,
+                accumulatedRpm: totalRpm,
+                maxRpm: bestRpm,
+                maxRpmDate: bestRpmDate,
+                maxSpeed: bestSpeed,
+                maxSpeedDate: bestSpeedDate
+            };
+        }
+
         updateDeviceSelectOptions();
 
         const metricStyles = [
@@ -1142,7 +1202,6 @@
             });
         }
 
-        // 棒グラフ対象の選択状態を復元
         const BAR_TARGET_KEY = 'wheelChartBarTarget';
         const barTargetSelect = document.getElementById('barTargetSelect');
         const savedBarTarget = localStorage.getItem(BAR_TARGET_KEY);
@@ -1318,8 +1377,7 @@
             const map = getDeviceNamesMap();
             const customName = map[currentKey] || currentKey;
             document.getElementById('displayDeviceName').textContent = customName !== currentKey ? `${customName} (BLE: ${currentKey})` : currentKey;
-            let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
-            history.sort((a, b) => new Date(a.time) - new Date(b.time));
+            let history = recalculateDeviceDerivedMetrics(currentKey).history;
             updateDateFilterBounds(history);
             updateTagCloud(history);
             const recentData = history.slice(-limit);
@@ -1354,8 +1412,7 @@
             const normalizedTarget = normalizeDateStr(targetDateStr);
             currentSelectedDateStr = normalizedTarget;
             updateBirthdayAndAgeUI(normalizedTarget);
-            let history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
-            history.sort((a, b) => new Date(a.time) - new Date(b.time));
+            let history = recalculateDeviceDerivedMetrics(currentKey).history;
             updateDateFilterBounds(history);
             updateTagCloud(history);
             let targetIndex = history.findIndex(item => normalizeDateStr(item.time) === normalizedTarget);
@@ -1378,46 +1435,55 @@
         });
 
         function updateLatestAccumulatedAndRecordsDisplay(history, targetDateStr) {
-            let latestAccRpm, latestDiameter;
-            for (let i = history.length - 1; i >= 0; i--) {
-                const item = history[i];
-                if (latestAccRpm === undefined && item.accumulatedRpm !== undefined && item.accumulatedRpm !== null) latestAccRpm = item.accumulatedRpm;
-                if (latestDiameter === undefined && item.diameter !== undefined && item.diameter > 0) latestDiameter = item.diameter;
-                if (latestAccRpm !== undefined && latestDiameter !== undefined) break;
+            const currentKey = getCurrentDeviceKey();
+            const metrics = recalculateDeviceDerivedMetrics(currentKey);
+            const syncedHistory = metrics.history;
+
+            let latestDiameter;
+            for (let i = syncedHistory.length - 1; i >= 0; i--) {
+                if (syncedHistory[i].diameter !== undefined && syncedHistory[i].diameter > 0) {
+                    latestDiameter = syncedHistory[i].diameter;
+                    break;
+                }
             }
             const targetEl = document.getElementById('displayAccumulatedRpm');
-            if (latestAccRpm !== undefined && latestAccRpm !== null) {
-                let text = `${Number(latestAccRpm).toLocaleString()} 回`;
-                if (latestDiameter && latestDiameter > 0) text += `（${Math.floor(latestAccRpm * Math.PI * (latestDiameter / 100)).toLocaleString()} m）`;
+            if (syncedHistory.length > 0) {
+                let text = `${Number(metrics.accumulatedRpm).toLocaleString()} 回`;
+                if (latestDiameter && latestDiameter > 0) {
+                    text += `（${Math.floor(metrics.accumulatedRpm * Math.PI * (latestDiameter / 100)).toLocaleString()} m）`;
+                }
                 targetEl.textContent = text;
-            } else targetEl.textContent = "-- 回";
+            } else {
+                targetEl.textContent = "-- 回";
+            }
 
             const recordTitleEl = document.getElementById('recordTitle');
             const maxRpmEl = document.getElementById('displayMaxRpmRecord');
             const maxSpeedEl = document.getElementById('displayMaxSpeedRecord');
-            if (!targetDateStr || history.length === 0) {
-                recordTitleEl.textContent = "【最高記録】";
+            if (!targetDateStr || syncedHistory.length === 0) {
+                recordTitleEl.textContent = "【最高記録（ダッシュボード算出・全期間）】";
                 maxRpmEl.textContent = "記録なし";
                 maxSpeedEl.textContent = "記録なし";
                 return;
             }
-            recordTitleEl.textContent = `【最高記録（${targetDateStr} 時点）】`;
-            const targetRecord = history.find(item => normalizeDateStr(item.time) === targetDateStr);
-            let diameterAtDate = (targetRecord && targetRecord.diameter > 0) ? targetRecord.diameter : latestDiameter;
-            let bestRpmDate = "", bestRpmVal = 0, bestSpeedDate = "", bestSpeedVal = 0;
-            const src = targetRecord || [...history].reverse().find(item => normalizeDateStr(item.time) < targetDateStr);
-            if (src) {
-                if (src.maxRpm > 0) { bestRpmVal = src.maxRpm; bestRpmDate = src.maxRpmDate || ""; }
-                if (src.maxSpeed > 0) { bestSpeedVal = src.maxSpeed; bestSpeedDate = src.maxSpeedDate || ""; }
-            }
-            if (bestRpmVal > 0) {
-                let rpmStr = `${bestRpmDate ? normalizeDateStr(bestRpmDate) + ' : ' : ''}${Number(bestRpmVal).toLocaleString()} 回`;
-                if (diameterAtDate && diameterAtDate > 0) rpmStr += `（走行距離: ${Number((bestRpmVal * Math.PI * (diameterAtDate / 100)).toFixed(1)).toLocaleString()} m）`;
+            recordTitleEl.textContent = "【最高記録（ダッシュボード算出・全期間）】";
+            const targetRecord = syncedHistory.find(item => normalizeDateStr(item.time) === targetDateStr);
+            const diameterAtDate = (targetRecord && targetRecord.diameter > 0) ? targetRecord.diameter : latestDiameter;
+
+            if (metrics.maxRpm > 0) {
+                let rpmStr = `${metrics.maxRpmDate ? metrics.maxRpmDate + ' : ' : ''}${Number(metrics.maxRpm).toLocaleString()} 回`;
+                if (diameterAtDate && diameterAtDate > 0) {
+                    rpmStr += `（走行距離: ${Number((metrics.maxRpm * Math.PI * (diameterAtDate / 100)).toFixed(1)).toLocaleString()} m）`;
+                }
                 maxRpmEl.textContent = rpmStr;
-            } else maxRpmEl.textContent = "記録なし";
-            if (bestSpeedVal > 0) {
-                maxSpeedEl.textContent = `${bestSpeedDate ? normalizeDateStr(bestSpeedDate) + ' : ' : ''}${Number(bestSpeedVal).toFixed(1)} cm/s（${(Number(bestSpeedVal) * 0.036).toFixed(2)} km/h）`;
-            } else maxSpeedEl.textContent = "記録なし";
+            } else {
+                maxRpmEl.textContent = "記録なし";
+            }
+            if (metrics.maxSpeed > 0) {
+                maxSpeedEl.textContent = `${metrics.maxSpeedDate ? metrics.maxSpeedDate + ' : ' : ''}${Number(metrics.maxSpeed).toFixed(1)} cm/s（${(Number(metrics.maxSpeed) * 0.036).toFixed(2)} km/h）`;
+            } else {
+                maxSpeedEl.textContent = "記録なし";
+            }
         }
 
         function updateChartWithData(dataList, highlightDateStr = null) {
@@ -1891,7 +1957,7 @@
             rtcState.countdownTimerId = setInterval(tick, 100);
         }
 
-        function resetRtcSessionOnReconnect(statusText = 'BLE接続済み（キー4後に送信可）') {
+        function resetRtcSessionOnReconnect(statusText = 'BLE接続済み（キー4ダブルプッシュ後に送信可）') {
             clearRtcAckTimer();
             stopRtcCountdown();
             if (rtcState.pendingId) {
@@ -1972,7 +2038,7 @@
                 rtcState.txChar = characteristic;
                 characteristic.addEventListener('characteristicvaluechanged', handleData);
                 await characteristic.startNotifications();
-                setRtcStatus('BLE接続済み（キー4後に送信可）');
+                setRtcStatus('BLE接続済み（キー4ダブルプッシュ後に送信可）');
 
                 disconnectBtn.style.display = 'inline-block';
                 let detectedName = (device.name && device.name.trim() !== "") ? device.name.trim() : "Unknown_Device";
@@ -2032,7 +2098,7 @@
                     clearRtcAckTimer();
                     rtcState.isSyncing = false;
                     playRtcErrorBeep('err');
-                    setRtcStatus('書式エラー (ERR,TIME_FMT) - キー4を再確認');
+                    setRtcStatus('書式エラー (ERR,TIME_FMT) - キー4ダブルプッシュを再確認');
                     updatePendingRtcHistory({ status: 'ERR', detail: 'ERR,TIME_FMT' });
                     continue;
                 }
@@ -2041,7 +2107,7 @@
                     stopRtcCountdown();
                     rtcState.isSyncing = false;
                     playRtcErrorBeep('timeout');
-                    setRtcStatus('カウンター側タイムアウト - キー4を再押下');
+                    setRtcStatus('カウンター側タイムアウト - キー4ダブルプッシュを再押下');
                     updatePendingRtcHistory({ status: 'TIMEOUT', detail: 'カウンター側タイムアウト' });
                     continue;
                 }
@@ -2076,23 +2142,22 @@
             const rpmValue = parseFloat(values[1]);
             const speedValue = parseFloat(values[2]);
             const timeValue = parseFloat(values[3]);
-            let maxRpmDateVal = "", maxRpmVal, maxSpeedDateVal = "", maxSpeedVal;
+
+            // 末尾4列（最高回転数記録日, 最高回転数, 最高平均速度記録日, 最高平均速度）は列構造を合わせるため読み飛ばし、値はダッシュボード側で再計算する
             if (values.length >= 14) {
                 const t4 = values.slice(-4);
                 if (isValidDateFormat(t4[0]) && !isNaN(parseFloat(t4[1])) && isValidDateFormat(t4[2]) && !isNaN(parseFloat(t4[3]))) {
-                    maxRpmDateVal = normalizeDateStr(t4[0]); maxRpmVal = parseFloat(t4[1]);
-                    maxSpeedDateVal = normalizeDateStr(t4[2]); maxSpeedVal = parseFloat(t4[3]);
                     values = values.slice(0, -4);
                 }
             }
-            let timeRangeStr = "", diameterVal, accumulatedRpmVal, hourlyArr = [], hourlyDurArr = [], weightVal;
+            let timeRangeStr = "", diameterVal, hourlyArr = [], hourlyDurArr = [], weightVal;
             if (values.length >= 10) {
                 const l6 = values.slice(-6);
-                const sH = parseInt(l6[0], 10), sM = parseInt(l6[1], 10), eH = parseInt(l6[2], 10), eM = parseInt(l6[3], 10), d = parseFloat(l6[4]), acc = parseInt(l6[5], 10);
+                const sH = parseInt(l6[0], 10), sM = parseInt(l6[1], 10), eH = parseInt(l6[2], 10), eM = parseInt(l6[3], 10), d = parseFloat(l6[4]);
                 if (!isNaN(sH) && sH < 24 && !isNaN(sM) && sM < 60 && !isNaN(eH) && eH < 24 && !isNaN(eM) && eM < 60) {
                     timeRangeStr = `${pad2(sH)}:${pad2(sM)} ～ ${pad2(eH)}:${pad2(eM)}`;
                     if (!isNaN(d) && d > 0) diameterVal = d;
-                    if (!isNaN(acc) && acc >= 0) accumulatedRpmVal = acc;
+                    // l6[5] の累計回転数はカウンター送信値を無視し、ダッシュボード側で再計算する
                     const parsed = parseBodyCols(values.slice(4, -6));
                     hourlyArr = parsed.hArr; hourlyDurArr = parsed.dArr; if (parsed.wVal !== undefined) weightVal = parsed.wVal;
                 }
@@ -2126,16 +2191,25 @@
                 if (weightVal !== undefined && !isNaN(weightVal)) history[idx].weight = weightVal;
                 if (timeRangeStr) history[idx].timeRange = timeRangeStr;
                 if (diameterVal !== undefined) history[idx].diameter = diameterVal;
-                if (accumulatedRpmVal !== undefined) history[idx].accumulatedRpm = accumulatedRpmVal;
-                if (maxRpmVal !== undefined) { history[idx].maxRpmDate = maxRpmDateVal; history[idx].maxRpm = maxRpmVal; }
-                if (maxSpeedVal !== undefined) { history[idx].maxSpeedDate = maxSpeedDateVal; history[idx].maxSpeed = maxSpeedVal; }
                 if (diaryVal !== undefined && diaryVal !== "") history[idx].diary = diaryVal;
             } else {
-                history.push({ time: dateValue, rpm: rpmValue, speed: speedValue, duration: timeValue, weight: (weightVal !== undefined && !isNaN(weightVal)) ? weightVal : undefined, hourly: hourlyArr, hourlyDur: hourlyDurArr, timeRange: timeRangeStr, diameter: diameterVal, accumulatedRpm: accumulatedRpmVal, maxRpmDate: maxRpmDateVal, maxRpm: maxRpmVal, maxSpeedDate: maxSpeedDateVal, maxSpeed: maxSpeedVal, diary: diaryVal || "" });
+                history.push({
+                    time: dateValue,
+                    rpm: rpmValue,
+                    speed: speedValue,
+                    duration: timeValue,
+                    weight: (weightVal !== undefined && !isNaN(weightVal)) ? weightVal : undefined,
+                    hourly: hourlyArr,
+                    hourlyDur: hourlyDurArr,
+                    timeRange: timeRangeStr,
+                    diameter: diameterVal,
+                    diary: diaryVal || ""
+                });
                 if (history.length > 10000) history.shift();
             }
             history.sort((a, b) => new Date(a.time) - new Date(b.time));
             localStorage.setItem(storageKey, JSON.stringify(history));
+            recalculateDeviceDerivedMetrics(currentTargetKey);
             if (!isBulkImport) { updateDeviceSelectOptions(currentTargetKey); renderRecentData(getDisplayLimit()); }
         }
 
@@ -2149,6 +2223,7 @@
             else history.push({ time: targetDateStr, rpm: 0, speed: 0, duration: 0, weight: weightVal, hourly: new Array(24).fill(0), hourlyDur: new Array(24).fill(0), timeRange: "", diary: "" });
             history.sort((a, b) => new Date(a.time) - new Date(b.time));
             localStorage.setItem(getStorageKey(), JSON.stringify(history));
+            recalculateDeviceDerivedMetrics(getCurrentDeviceKey());
             alert(`${targetDateStr} の体重 ${weightVal}g を保存しました！`);
             showDateDataAndAround(targetDateStr);
         });
@@ -2165,6 +2240,7 @@
             else history.push({ time: targetDateStr, rpm: rpmVal, speed: 0, duration: 0, hourly: new Array(24).fill(0), hourlyDur: new Array(24).fill(0), timeRange: "", diameter: latestDiameter, diary: "" });
             history.sort((a, b) => new Date(a.time) - new Date(b.time));
             localStorage.setItem(getStorageKey(), JSON.stringify(history));
+            recalculateDeviceDerivedMetrics(getCurrentDeviceKey());
             alert(`${targetDateStr} の回転数 ${rpmVal.toLocaleString()} 回を保存しました！`);
             showDateDataAndAround(targetDateStr);
         });
@@ -2178,6 +2254,7 @@
             else history.push({ time: targetDateStr, rpm: 0, speed: 0, duration: 0, hourly: new Array(24).fill(0), hourlyDur: new Array(24).fill(0), timeRange: "", diary: diaryText });
             history.sort((a, b) => new Date(a.time) - new Date(b.time));
             localStorage.setItem(getStorageKey(), JSON.stringify(history));
+            recalculateDeviceDerivedMetrics(getCurrentDeviceKey());
             showDateDataAndAround(targetDateStr);
             if (document.getElementById('tagSearchInput').value.trim()) executeDiaryTagSearch(document.getElementById('tagSearchInput').value);
             document.getElementById('diarySavedStatus').textContent = `✓ ${targetDateStr} の日記を保存しました`;
@@ -2196,6 +2273,7 @@
             const hasDiaryCol = hasBirthdayCol ? (secondLastCol.includes("日記") || secondLastCol.includes("メモ")) : (lastCol.includes("日記") || lastCol.includes("メモ"));
             const startIndex = (lines[0].includes("日付") || lines[0].includes("回転数") || lines[0].includes("Bluetooth")) ? 1 : 0;
             let importedCount = 0;
+            const touchedDevices = new Set();
             for (let i = startIndex; i < lines.length; i++) {
                 let line = lines[i].trim();
                 if (!line) continue;
@@ -2208,6 +2286,7 @@
                     if (fc !== -1) { targetDevice = line.substring(0, fc).trim(); line = line.substring(fc + 1).trim(); }
                 }
                 if (targetDevice) {
+                    touchedDevices.add(targetDevice);
                     if (!localStorage.getItem(`wheelData_${targetDevice}`)) localStorage.setItem(`wheelData_${targetDevice}`, JSON.stringify([]));
                     if (customName && customName !== targetDevice) {
                         const map = getDeviceNamesMap(); map[targetDevice] = customName;
@@ -2217,6 +2296,7 @@
                 processCSV(line, targetDevice, true, hasDiaryCol, hasBirthdayCol);
                 importedCount++;
             }
+            touchedDevices.forEach(devKey => recalculateDeviceDerivedMetrics(devKey));
             updateDeviceSelectOptions(getCurrentDeviceKey());
             rebuildAndRedrawAll();
             return importedCount;
@@ -2281,19 +2361,18 @@
                 const targetDate = normalizeDateStr(dateFilter.value) || currentSelectedDateStr;
                 if (!targetDate) return { csv: "", count: 0 };
                 const k = getCurrentDeviceKey();
-                const found = (JSON.parse(localStorage.getItem(getStorageKey())) || []).find(item => normalizeDateStr(item.time) === targetDate);
+                const found = recalculateDeviceDerivedMetrics(k).history.find(item => normalizeDateStr(item.time) === targetDate);
                 if (!found) return { csv: "", count: 0 };
                 csvContent += buildCsvRow(k, map[k] || k, getDeviceBirthday(k), found); rowCount = 1;
             } else if (scope === 'selected_device') {
                 const k = getCurrentDeviceKey();
-                const history = JSON.parse(localStorage.getItem(getStorageKey())) || [];
+                const history = recalculateDeviceDerivedMetrics(k).history;
                 if (history.length === 0) return { csv: "", count: 0 };
-                history.sort((a, b) => new Date(a.time) - new Date(b.time));
                 history.forEach(item => { csvContent += buildCsvRow(k, map[k] || k, getDeviceBirthday(k), item); rowCount++; });
             } else if (scope === 'all_devices') {
                 let allHistory = [];
                 Array.from(document.getElementById('deviceSelect').options).map(o => o.value).forEach(k => {
-                    (JSON.parse(localStorage.getItem(`wheelData_${k}`)) || []).forEach(item => { allHistory.push({ ...item, devKey: k, customName: map[k] || k, birthday: bdayMap[k] || "" }); });
+                    recalculateDeviceDerivedMetrics(k).history.forEach(item => { allHistory.push({ ...item, devKey: k, customName: map[k] || k, birthday: bdayMap[k] || "" }); });
                 });
                 if (allHistory.length === 0) return { csv: "", count: 0 };
                 allHistory.sort((a, b) => (new Date(a.time) - new Date(b.time)) || a.devKey.localeCompare(b.devKey));
