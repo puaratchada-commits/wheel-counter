@@ -2021,8 +2021,15 @@
             connectedDeviceKey = null;
         }
         connectBtn.addEventListener('click', async () => {
+            let device = null;
             try {
-                const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [0xFFE0] }], optionalServices: [0xFFE0] });
+                // 前回の未切断セッションが残っていれば先に切断・初期化
+                if (globalBluetoothDevice && globalBluetoothDevice.gatt && globalBluetoothDevice.gatt.connected) {
+                    try { globalBluetoothDevice.gatt.disconnect(); } catch (_) {}
+                }
+                onDisconnected();
+
+                device = await navigator.bluetooth.requestDevice({ filters: [{ services: [0xFFE0] }], optionalServices: [0xFFE0] });
                 globalBluetoothDevice = device;
                 device.removeEventListener('gattserverdisconnected', onDisconnected);
                 device.addEventListener('gattserverdisconnected', onDisconnected);
@@ -2063,7 +2070,17 @@
                 }
             } catch (error) {
                 console.error(error);
-                alert("接続に失敗したか、キャンセルされました。");
+                // 失敗時にGATTリンクを確実に解放してLEDを点滅（待機）へ戻す
+                try {
+                    if (device && device.gatt && device.gatt.connected) {
+                        device.gatt.disconnect();
+                    } else if (globalBluetoothDevice && globalBluetoothDevice.gatt && globalBluetoothDevice.gatt.connected) {
+                        globalBluetoothDevice.gatt.disconnect();
+                    }
+                } catch (_) {}
+                onDisconnected();
+                const detail = error && error.message ? `\n(${error.message})` : '';
+                alert(`接続に失敗したか、キャンセルされました。${detail}`);
             }
         });
         disconnectBtn.addEventListener('click', () => {
