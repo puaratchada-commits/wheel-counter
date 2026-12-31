@@ -248,13 +248,28 @@
       gap: 8px;
       margin-bottom: 10px;
     }
+    .chart-control-group {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .chart-control-group label {
+      margin: 0;
+      font-size: 0.82rem;
+    }
+    .chart-control-group select {
+      width: auto;
+      padding: 5px 8px;
+      font-size: 0.86rem;
+    }
     .chart-wrap {
       position: relative;
-      height: 300px;
+      height: 310px;
       width: 100%;
     }
     body.view-mobile .chart-wrap {
-      height: 250px;
+      height: 260px;
     }
 
     .chips {
@@ -487,15 +502,30 @@
       <!-- グラフカード -->
       <div class="card">
         <div class="chart-controls">
-          <strong style="font-size:1.05rem;">推移グラフ</strong>
-          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-            <label for="barTarget" style="margin:0;">棒グラフ:</label>
-            <select id="barTarget" style="width:auto;">
-              <option value="none">なし（折れ線）</option>
+          <div>
+            <strong style="font-size:1.05rem;">推移グラフ</strong>
+            <span id="chartModeNote" style="font-size:0.8rem; color:var(--muted); margin-left:6px;"></span>
+          </div>
+          <div class="chart-control-group">
+            <label for="aggregateMode">集計:</label>
+            <select id="aggregateMode">
+              <option value="daily" selected>日別</option>
+              <option value="10d">10日毎平均</option>
+              <option value="30d">30日毎平均</option>
+            </select>
+            <label for="movingAvgMode">移動平均:</label>
+            <select id="movingAvgMode">
+              <option value="0" selected>なし</option>
+              <option value="7">7日MA</option>
+              <option value="30">30日MA</option>
+            </select>
+            <label for="barTarget">棒:</label>
+            <select id="barTarget">
+              <option value="none">なし</option>
               <option value="turns" selected>回転数</option>
               <option value="weight">体重</option>
             </select>
-            <select id="chartRange" style="width:auto;">
+            <select id="chartRange">
               <option value="14">直近14日</option>
               <option value="30" selected>直近30日</option>
               <option value="90">直近90日</option>
@@ -506,7 +536,7 @@
         <div class="chart-wrap">
           <canvas id="mainChart"></canvas>
         </div>
-        <div class="status-text">※グラフの点や棒をクリックすると、その日付が選択され左のフォームで編集できます。</div>
+        <div class="status-text">※グラフの点や棒をクリックすると、その日付（平均区間時は区間内の最新記録日）が選択されます。欠損日は平均の分母に含めません。</div>
       </div>
     </div>
 
@@ -599,6 +629,9 @@
     const STORAGE_KEY = "hamster_manager_v2";
     const SEEDED_KEY = "hamster_manager_v2_seeded";
     const VIEW_MODE_KEY = "hamster_manager_view_mode";
+    const AGG_MODE_KEY = "hamster_manager_agg_mode";
+    const MA_MODE_KEY = "hamster_manager_ma_mode";
+
     let state = {
       hamsters: [],
       activeId: null
@@ -607,6 +640,7 @@
     let selectedDate = toDateStr(new Date());
     let activeTagFilter = "";
     let chartInstance = null;
+    let currentChartMeta = [];
     let editingProfileId = null;
     let peer = null;
 
@@ -629,6 +663,17 @@
       applyViewMode();
     }
 
+    function initChartPrefs() {
+      const savedAgg = localStorage.getItem(AGG_MODE_KEY);
+      if (savedAgg && ["daily", "10d", "30d"].includes(savedAgg)) {
+        document.getElementById("aggregateMode").value = savedAgg;
+      }
+      const savedMa = localStorage.getItem(MA_MODE_KEY);
+      if (savedMa && ["0", "7", "30"].includes(savedMa)) {
+        document.getElementById("movingAvgMode").value = savedMa;
+      }
+    }
+
     function toDateStr(d) {
       const y = d.getFullYear();
       const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -636,9 +681,15 @@
       return `${y}-${m}-${day}`;
     }
 
+    function parseDateObj(dateStr) {
+      if (!dateStr) return null;
+      const parts = dateStr.split("-").map(Number);
+      if (parts.length !== 3 || parts.some(isNaN)) return null;
+      return new Date(parts[0], parts[1] - 1, parts[2]);
+    }
+
     function shiftDate(dateStr, deltaDays) {
-      const [y, m, d] = dateStr.split("-").map(Number);
-      const dt = new Date(y, m - 1, d);
+      const dt = parseDateObj(dateStr) || new Date();
       dt.setDate(dt.getDate() + deltaDays);
       return toDateStr(dt);
     }
@@ -681,6 +732,141 @@
       const yr = Math.floor(months / 12);
       const mo = months % 12;
       return yr > 0 ? `${yr}歳${mo}ヶ月 (${birthStr})` : `${mo}ヶ月 (${birthStr})`;
+    }
+
+    /**
+     * 記録開始日（最古の日付）を基準に periodDays（10日 or 30日）ごとの平均値を算出。
+     * 欠損日・未入力項目は平均の分母に含めない。
+     */
+    function buildPeriodAverages(records, diameterCm, periodDays) {
+      if (!Array.isArray(records) || records.length === 0) return [];
+      const sorted = [...records].sort((a, b) => a.date.localeCompare(b.date));
+      const startObj = parseDateObj(sorted[0].date);
+      if (!startObj) return [];
+      startObj.setHours(0, 0, 0, 0);
+
+      const msPerDay = 86400000;
+      const buckets = new Map();
+
+      sorted.forEach(r => {
+        const dObj = parseDateObj(r.date);
+        if (!dObj) return;
+        dObj.setHours(0, 0, 0, 0);
+        const diffDays = Math.floor((dObj.getTime() - startObj.getTime()) / msPerDay);
+        if (diffDays < 0) return;
+        const bucketIdx = Math.floor(diffDays / periodDays);
+
+        if (!buckets.has(bucketIdx)) {
+          const bStart = new Date(startObj.getTime() + bucketIdx * periodDays * msPerDay);
+          const bEnd = new Date(startObj.getTime() + ((bucketIdx + 1) * periodDays - 1) * msPerDay);
+          buckets.set(bucketIdx, {
+            bucketIdx,
+            startDayNum: bucketIdx * periodDays + 1,
+            endDayNum: (bucketIdx + 1) * periodDays,
+            startDateStr: toDateStr(bStart),
+            endDateStr: toDateStr(bEnd),
+            lastRecordDate: r.date,
+            turnsSum: 0, turnsCount: 0,
+            weightSum: 0, weightCount: 0
+          });
+        }
+
+        const b = buckets.get(bucketIdx);
+        if (r.date > b.lastRecordDate) b.lastRecordDate = r.date;
+
+        const hasTurns = r.turns !== "" && r.turns !== null && r.turns !== undefined && !isNaN(Number(r.turns));
+        const turnsVal = hasTurns ? Number(r.turns) : NaN;
+        if (hasTurns && turnsVal > 0) {
+          b.turnsSum += turnsVal;
+          b.turnsCount++;
+        }
+
+        const hasWeight = r.weight !== "" && r.weight !== null && r.weight !== undefined && !isNaN(Number(r.weight));
+        const weightVal = hasWeight ? Number(r.weight) : NaN;
+        if (hasWeight && weightVal > 0) {
+          b.weightSum += weightVal;
+          b.weightCount++;
+        }
+      });
+
+      return Array.from(buckets.values())
+        .sort((a, b) => a.bucketIdx - b.bucketIdx)
+        .map(b => {
+          const avgTurns = b.turnsCount > 0 ? Math.round(b.turnsSum / b.turnsCount) : null;
+          const avgDistKm = avgTurns !== null
+            ? Number((calcDistanceMeters(avgTurns, diameterCm) / 1000).toFixed(2))
+            : null;
+          const avgWeight = b.weightCount > 0 ? Number((b.weightSum / b.weightCount).toFixed(1)) : null;
+          return {
+            isAverage: true,
+            label: `${b.startDayNum}〜${b.endDayNum}日 (${b.startDateStr.slice(5)}〜)`,
+            startDateStr: b.startDateStr,
+            endDateStr: b.endDateStr,
+            lastRecordDate: b.lastRecordDate,
+            turns: avgTurns,
+            turnsCount: b.turnsCount,
+            distKm: avgDistKm,
+            weight: avgWeight,
+            weightCount: b.weightCount
+          };
+        });
+    }
+
+    /**
+     * 日別表示向けにカレンダー日数ベース（直近 windowDays 日間）の移動平均を算出。
+     * 欠損日は分母に含めない。
+     */
+    function computeMovingAverageSeries(allRecords, displayedRecords, diameterCm, windowDays) {
+      if (!windowDays || !Array.isArray(displayedRecords) || displayedRecords.length === 0) {
+        return { turnsMa: [], distMa: [], weightMa: [] };
+      }
+      const msPerDay = 86400000;
+      const parsed = (allRecords || [])
+        .map(r => {
+          const dObj = parseDateObj(r.date);
+          if (!dObj) return null;
+          dObj.setHours(0, 0, 0, 0);
+          const hasTurns = r.turns !== "" && r.turns !== null && r.turns !== undefined && !isNaN(Number(r.turns));
+          const hasWeight = r.weight !== "" && r.weight !== null && r.weight !== undefined && !isNaN(Number(r.weight));
+          return {
+            ms: dObj.getTime(),
+            turns: hasTurns ? Number(r.turns) : NaN,
+            weight: hasWeight ? Number(r.weight) : NaN
+          };
+        })
+        .filter(Boolean);
+
+      const turnsMa = [];
+      const distMa = [];
+      const weightMa = [];
+
+      displayedRecords.forEach(r => {
+        const dObj = parseDateObj(r.date);
+        if (!dObj) {
+          turnsMa.push(null); distMa.push(null); weightMa.push(null);
+          return;
+        }
+        dObj.setHours(0, 0, 0, 0);
+        const endMs = dObj.getTime();
+        const startMs = endMs - (windowDays - 1) * msPerDay;
+
+        let tSum = 0, tCnt = 0;
+        let wSum = 0, wCnt = 0;
+
+        for (let i = 0; i < parsed.length; i++) {
+          const item = parsed[i];
+          if (item.ms < startMs || item.ms > endMs) continue;
+          if (!isNaN(item.turns) && item.turns > 0) { tSum += item.turns; tCnt++; }
+          if (!isNaN(item.weight) && item.weight > 0) { wSum += item.weight; wCnt++; }
+        }
+
+        const avgT = tCnt > 0 ? Math.round(tSum / tCnt) : null;
+        turnsMa.push(avgT);
+        distMa.push(avgT !== null ? Number((calcDistanceMeters(avgT, diameterCm) / 1000).toFixed(2)) : null);
+        weightMa.push(wCnt > 0 ? Number((wSum / wCnt).toFixed(1)) : null);
+      });
+
+      return { turnsMa, distMa, weightMa };
     }
 
     function createEmptyState() {
@@ -871,8 +1057,13 @@
       beforeDatasetsDraw(chart) {
         const { ctx, chartArea, scales } = chart;
         if (!chartArea || !scales.x) return;
-        const labels = chart.data.labels || [];
-        const idx = labels.indexOf(selectedDate);
+        let idx = -1;
+        if (currentChartMeta.length > 0 && currentChartMeta[0].isAverage) {
+          idx = currentChartMeta.findIndex(m => selectedDate >= m.startDateStr && selectedDate <= m.endDateStr);
+        } else {
+          const labels = chart.data.labels || [];
+          idx = labels.indexOf(selectedDate);
+        }
         if (idx === -1) return;
         const x = scales.x.getPixelForValue(idx);
         ctx.save();
@@ -888,108 +1079,256 @@
     };
 
     function renderChart(h) {
+      const aggMode = document.getElementById("aggregateMode").value;
+      const maWindow = parseInt(document.getElementById("movingAvgMode").value, 10) || 0;
       const range = document.getElementById("chartRange").value;
       const barTarget = document.getElementById("barTarget").value;
-      let sorted = [...(h.records || [])].sort((a, b) => a.date.localeCompare(b.date));
-      if (range !== "all") {
-        const days = Number(range);
-        sorted = sorted.slice(-days);
-      }
+      const noteEl = document.getElementById("chartModeNote");
 
-      const labels = sorted.map(r => r.date);
-      const turnsData = sorted.map(r => r.turns !== "" && r.turns !== null && r.turns !== undefined ? Number(r.turns) : null);
-      const distData = sorted.map(r => r.turns !== "" && r.turns !== null && r.turns !== undefined
-        ? Number((calcDistanceMeters(r.turns, h.wheelDiameterCm) / 1000).toFixed(2))
-        : null);
-      const weightData = sorted.map(r => r.weight !== "" && r.weight !== null && r.weight !== undefined ? Number(r.weight) : null);
-
-      const pointRadii = labels.map(d => d === selectedDate ? 7 : 3);
-      const pointColors = (base) => labels.map(d => d === selectedDate ? "#f59e0b" : base);
+      let labels = [];
+      let turnsData = [];
+      let distData = [];
+      let weightData = [];
+      let datasets = [];
+      currentChartMeta = [];
 
       const isTurnsBar = barTarget === "turns";
       const isWeightBar = barTarget === "weight";
 
-      const turnsDataset = isTurnsBar
-        ? {
-            type: "bar",
-            label: "回転数 (回)",
-            data: turnsData,
-            backgroundColor: labels.map(d => d === selectedDate ? "rgba(245,158,11,0.75)" : "rgba(37,99,235,0.55)"),
-            borderColor: labels.map(d => d === selectedDate ? "#d97706" : "#2563eb"),
-            borderWidth: 1,
-            yAxisID: "yTurns"
-          }
-        : {
-            type: "line",
-            label: "回転数 (回)",
-            data: turnsData,
-            borderColor: "#2563eb",
-            backgroundColor: "rgba(37,99,235,0.1)",
-            yAxisID: "yTurns",
-            tension: 0.2,
-            pointRadius: pointRadii,
-            pointBackgroundColor: pointColors("#2563eb"),
-            pointBorderColor: pointColors("#2563eb")
-          };
+      if (aggMode === "10d" || aggMode === "30d") {
+        const periodDays = aggMode === "10d" ? 10 : 30;
+        const averaged = buildPeriodAverages(h.records || [], h.wheelDiameterCm, periodDays);
+        currentChartMeta = averaged;
+        labels = averaged.map(b => b.label);
+        turnsData = averaged.map(b => b.turns);
+        distData = averaged.map(b => b.distKm);
+        weightData = averaged.map(b => b.weight);
 
-      const weightDataset = isWeightBar
-        ? {
-            type: "bar",
-            label: "体重 (g)",
-            data: weightData,
-            backgroundColor: labels.map(d => d === selectedDate ? "rgba(245,158,11,0.75)" : "rgba(239,68,68,0.55)"),
-            borderColor: labels.map(d => d === selectedDate ? "#d97706" : "#ef4444"),
-            borderWidth: 1,
-            yAxisID: "yWeight"
-          }
-        : {
+        const isHighlighted = (b) => selectedDate >= b.startDateStr && selectedDate <= b.endDateStr;
+
+        datasets.push(isTurnsBar
+          ? {
+              type: "bar",
+              label: `回転数平均 (回/${periodDays}日)`,
+              data: turnsData,
+              backgroundColor: averaged.map(b => isHighlighted(b) ? "rgba(245,158,11,0.75)" : "rgba(37,99,235,0.55)"),
+              borderColor: averaged.map(b => isHighlighted(b) ? "#d97706" : "#2563eb"),
+              borderWidth: 1,
+              yAxisID: "yTurns"
+            }
+          : {
+              type: "line",
+              label: `回転数平均 (回/${periodDays}日)`,
+              data: turnsData,
+              borderColor: "#2563eb",
+              backgroundColor: "rgba(37,99,235,0.1)",
+              yAxisID: "yTurns",
+              tension: 0.2,
+              spanGaps: true,
+              pointRadius: averaged.map(b => isHighlighted(b) ? 7 : 3),
+              pointBackgroundColor: averaged.map(b => isHighlighted(b) ? "#f59e0b" : "#2563eb")
+            }
+        );
+
+        datasets.push({
+          type: "line",
+          label: `距離平均 (km/${periodDays}日)`,
+          data: distData,
+          borderColor: "#10b981",
+          backgroundColor: "rgba(16,185,129,0.1)",
+          yAxisID: "yDist",
+          tension: 0.2,
+          borderDash: [4, 3],
+          spanGaps: true,
+          pointRadius: averaged.map(b => isHighlighted(b) ? 7 : 3),
+          pointBackgroundColor: averaged.map(b => isHighlighted(b) ? "#f59e0b" : "#10b981")
+        });
+
+        datasets.push(isWeightBar
+          ? {
+              type: "bar",
+              label: `体重平均 (g/${periodDays}日)`,
+              data: weightData,
+              backgroundColor: averaged.map(b => isHighlighted(b) ? "rgba(245,158,11,0.75)" : "rgba(239,68,68,0.55)"),
+              borderColor: averaged.map(b => isHighlighted(b) ? "#d97706" : "#ef4444"),
+              borderWidth: 1,
+              yAxisID: "yWeight"
+            }
+          : {
+              type: "line",
+              label: `体重平均 (g/${periodDays}日)`,
+              data: weightData,
+              borderColor: "#ef4444",
+              backgroundColor: "rgba(239,68,68,0.1)",
+              yAxisID: "yWeight",
+              tension: 0.2,
+              spanGaps: true,
+              pointRadius: averaged.map(b => isHighlighted(b) ? 7 : 3),
+              pointBackgroundColor: averaged.map(b => isHighlighted(b) ? "#f59e0b" : "#ef4444")
+            }
+        );
+
+        if (noteEl) noteEl.textContent = `記録開始から ${periodDays}日毎平均（全${averaged.length}区間）`;
+      } else {
+        const allSorted = [...(h.records || [])].sort((a, b) => a.date.localeCompare(b.date));
+        let sorted = allSorted;
+        if (range !== "all") {
+          sorted = allSorted.slice(-Number(range));
+        }
+
+        currentChartMeta = sorted.map(r => ({ isAverage: false, date: r.date }));
+        labels = sorted.map(r => r.date);
+        turnsData = sorted.map(r => r.turns !== "" && r.turns !== null && r.turns !== undefined ? Number(r.turns) : null);
+        distData = sorted.map(r => r.turns !== "" && r.turns !== null && r.turns !== undefined
+          ? Number((calcDistanceMeters(r.turns, h.wheelDiameterCm) / 1000).toFixed(2))
+          : null);
+        weightData = sorted.map(r => r.weight !== "" && r.weight !== null && r.weight !== undefined ? Number(r.weight) : null);
+
+        const pointRadii = labels.map(d => d === selectedDate ? 7 : 3);
+        const pointColors = (base) => labels.map(d => d === selectedDate ? "#f59e0b" : base);
+
+        datasets.push(isTurnsBar
+          ? {
+              type: "bar",
+              label: "回転数 (回)",
+              data: turnsData,
+              backgroundColor: labels.map(d => d === selectedDate ? "rgba(245,158,11,0.75)" : "rgba(37,99,235,0.55)"),
+              borderColor: labels.map(d => d === selectedDate ? "#d97706" : "#2563eb"),
+              borderWidth: 1,
+              yAxisID: "yTurns"
+            }
+          : {
+              type: "line",
+              label: "回転数 (回)",
+              data: turnsData,
+              borderColor: "#2563eb",
+              backgroundColor: "rgba(37,99,235,0.1)",
+              yAxisID: "yTurns",
+              tension: 0.2,
+              pointRadius: pointRadii,
+              pointBackgroundColor: pointColors("#2563eb"),
+              pointBorderColor: pointColors("#2563eb")
+            }
+        );
+
+        datasets.push({
+          type: "line",
+          label: "距離 (km)",
+          data: distData,
+          borderColor: "#10b981",
+          backgroundColor: "rgba(16,185,129,0.1)",
+          yAxisID: "yDist",
+          tension: 0.2,
+          borderDash: [4, 3],
+          pointRadius: pointRadii,
+          pointBackgroundColor: pointColors("#10b981"),
+          pointBorderColor: pointColors("#10b981")
+        });
+
+        datasets.push(isWeightBar
+          ? {
+              type: "bar",
+              label: "体重 (g)",
+              data: weightData,
+              backgroundColor: labels.map(d => d === selectedDate ? "rgba(245,158,11,0.75)" : "rgba(239,68,68,0.55)"),
+              borderColor: labels.map(d => d === selectedDate ? "#d97706" : "#ef4444"),
+              borderWidth: 1,
+              yAxisID: "yWeight"
+            }
+          : {
+              type: "line",
+              label: "体重 (g)",
+              data: weightData,
+              borderColor: "#ef4444",
+              backgroundColor: "rgba(239,68,68,0.1)",
+              yAxisID: "yWeight",
+              tension: 0.2,
+              spanGaps: true,
+              pointRadius: pointRadii,
+              pointBackgroundColor: pointColors("#ef4444"),
+              pointBorderColor: pointColors("#ef4444")
+            }
+        );
+
+        if (maWindow > 0 && sorted.length > 0) {
+          const ma = computeMovingAverageSeries(allSorted, sorted, h.wheelDiameterCm, maWindow);
+          datasets.push({
             type: "line",
-            label: "体重 (g)",
-            data: weightData,
-            borderColor: "#ef4444",
-            backgroundColor: "rgba(239,68,68,0.1)",
-            yAxisID: "yWeight",
-            tension: 0.2,
+            label: `回転数 ${maWindow}日MA`,
+            data: ma.turnsMa,
+            borderColor: "#1d4ed8",
+            backgroundColor: "transparent",
+            yAxisID: "yTurns",
+            tension: 0.25,
+            borderDash: [6, 4],
             spanGaps: true,
-            pointRadius: pointRadii,
-            pointBackgroundColor: pointColors("#ef4444"),
-            pointBorderColor: pointColors("#ef4444")
-          };
+            pointRadius: 0,
+            pointHoverRadius: 4
+          });
+          datasets.push({
+            type: "line",
+            label: `体重 ${maWindow}日MA`,
+            data: ma.weightMa,
+            borderColor: "#b91c1c",
+            backgroundColor: "transparent",
+            yAxisID: "yWeight",
+            tension: 0.25,
+            borderDash: [6, 4],
+            spanGaps: true,
+            pointRadius: 0,
+            pointHoverRadius: 4
+          });
+        }
+
+        if (noteEl) noteEl.textContent = maWindow > 0 ? `日別＋${maWindow}日移動平均` : "日別表示";
+      }
 
       const ctx = document.getElementById("mainChart").getContext("2d");
       if (chartInstance) chartInstance.destroy();
 
       chartInstance = new Chart(ctx, {
         type: "line",
-        data: {
-          labels,
-          datasets: [
-            turnsDataset,
-            {
-              type: "line",
-              label: "距離 (km)",
-              data: distData,
-              borderColor: "#10b981",
-              backgroundColor: "rgba(16,185,129,0.1)",
-              yAxisID: "yDist",
-              tension: 0.2,
-              borderDash: [4, 3],
-              pointRadius: pointRadii,
-              pointBackgroundColor: pointColors("#10b981"),
-              pointBorderColor: pointColors("#10b981")
-            },
-            weightDataset
-          ]
-        },
+        data: { labels, datasets },
         options: {
           responsive: true,
           maintainAspectRatio: false,
           interaction: { mode: "index", intersect: false },
+          plugins: {
+            tooltip: {
+              callbacks: {
+                title(items) {
+                  if (!items || !items.length) return "";
+                  const meta = currentChartMeta[items[0].dataIndex];
+                  if (meta && meta.isAverage) {
+                    return `${meta.startDateStr} 〜 ${meta.endDateStr}`;
+                  }
+                  return items[0].label;
+                },
+                label(tooltipCtx) {
+                  const val = tooltipCtx.parsed.y;
+                  if (val === null || val === undefined) return `${tooltipCtx.dataset.label}: データなし`;
+                  const meta = currentChartMeta[tooltipCtx.dataIndex];
+                  if (meta && meta.isAverage) {
+                    const lbl = tooltipCtx.dataset.label || "";
+                    if (lbl.includes("体重")) return `${lbl}: ${Number(val).toFixed(1)} g（有効${meta.weightCount}日平均）`;
+                    if (lbl.includes("回転数")) return `${lbl}: ${Number(val).toLocaleString()} 回（有効${meta.turnsCount}日平均）`;
+                    return `${lbl}: ${Number(val).toFixed(2)} km（有効${meta.turnsCount}日平均）`;
+                  }
+                  return `${tooltipCtx.dataset.label}: ${Number(val).toLocaleString()}`;
+                }
+              }
+            }
+          },
           onClick(evt, elements) {
             if (elements.length > 0) {
               const idx = elements[0].index;
-              const clickedDate = labels[idx];
-              if (clickedDate) selectDate(clickedDate);
+              const meta = currentChartMeta[idx];
+              if (meta && meta.isAverage && meta.lastRecordDate) {
+                selectDate(meta.lastRecordDate);
+              } else {
+                const clickedDate = labels[idx];
+                if (clickedDate) selectDate(clickedDate);
+              }
             }
           },
           scales: {
@@ -1232,6 +1571,16 @@
       renderAll();
     });
 
+    document.getElementById("aggregateMode").addEventListener("change", (e) => {
+      localStorage.setItem(AGG_MODE_KEY, e.target.value);
+      const h = getActiveHamster();
+      if (h) renderChart(h);
+    });
+    document.getElementById("movingAvgMode").addEventListener("change", (e) => {
+      localStorage.setItem(MA_MODE_KEY, e.target.value);
+      const h = getActiveHamster();
+      if (h) renderChart(h);
+    });
     document.getElementById("barTarget").addEventListener("change", () => {
       const h = getActiveHamster();
       if (h) renderChart(h);
@@ -1457,6 +1806,7 @@
     });
 
     initViewMode();
+    initChartPrefs();
     loadState();
     renderAll();
   </script>
