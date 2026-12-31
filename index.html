@@ -649,6 +649,14 @@
             </div>
             <div class="chart-options-row">
                 <div>
+                    <label for="aggregateModeSelect">集計単位:</label>
+                    <select id="aggregateModeSelect">
+                        <option value="daily" selected>日別</option>
+                        <option value="10d">10日毎平均</option>
+                        <option value="30d">30日毎平均</option>
+                    </select>
+                </div>
+                <div>
                     <label for="barTargetSelect">棒グラフ対象:</label>
                     <select id="barTargetSelect">
                         <option value="2">運動時間 (分)</option>
@@ -896,6 +904,19 @@
             const val = parseInt(displayDaysSelect.value, 10);
             return isNaN(val) ? 50 : val;
         }
+
+        // --- 集計単位（日別 / 10日毎平均 / 30日毎平均） ---
+        const AGGREGATE_MODE_KEY = 'wheelChartAggregateMode';
+        const aggregateModeSelect = document.getElementById('aggregateModeSelect');
+        const savedAggregateMode = localStorage.getItem(AGGREGATE_MODE_KEY);
+        if (savedAggregateMode && [...aggregateModeSelect.options].some(o => o.value === savedAggregateMode)) {
+            aggregateModeSelect.value = savedAggregateMode;
+        }
+        function getAggregateMode() {
+            return aggregateModeSelect ? aggregateModeSelect.value : 'daily';
+        }
+        let currentChartMeta = [];
+
         function escapeHtml(str) {
             if (!str) return "";
             return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
@@ -940,6 +961,88 @@
         }
         function formatDateString(dateObj) {
             return `${dateObj.getFullYear()}-${pad2(dateObj.getMonth() + 1)}-${pad2(dateObj.getDate())}`;
+        }
+
+        /**
+         * 記録開始日を基準に periodDays（10日 or 30日）ごとに平均値を算出する。
+         * 欠損日・未入力項目は平均値の分母に含めない。
+         */
+        function buildPeriodAverages(history, periodDays) {
+            if (!Array.isArray(history) || history.length === 0) return [];
+            const sorted = [...history].sort((a, b) => new Date(a.time) - new Date(b.time));
+            const startDateObj = parseDateString(sorted[0].time);
+            if (!startDateObj) return [];
+            startDateObj.setHours(0, 0, 0, 0);
+
+            const buckets = new Map();
+            const msPerDay = 86400000;
+
+            sorted.forEach(item => {
+                const dObj = parseDateString(item.time);
+                if (!dObj) return;
+                dObj.setHours(0, 0, 0, 0);
+                const diffDays = Math.floor((dObj.getTime() - startDateObj.getTime()) / msPerDay);
+                if (diffDays < 0) return;
+                const bucketIdx = Math.floor(diffDays / periodDays);
+
+                if (!buckets.has(bucketIdx)) {
+                    const bStart = new Date(startDateObj.getTime() + bucketIdx * periodDays * msPerDay);
+                    const bEnd = new Date(startDateObj.getTime() + ((bucketIdx + 1) * periodDays - 1) * msPerDay);
+                    buckets.set(bucketIdx, {
+                        bucketIdx,
+                        startDayNum: bucketIdx * periodDays + 1,
+                        endDayNum: (bucketIdx + 1) * periodDays,
+                        startDateStr: formatDateString(bStart),
+                        endDateStr: formatDateString(bEnd),
+                        lastRecordDate: normalizeDateStr(item.time),
+                        rpmSum: 0, rpmCount: 0,
+                        speedSum: 0, speedCount: 0,
+                        durSum: 0, durCount: 0,
+                        weightSum: 0, weightCount: 0,
+                        recordDates: []
+                    });
+                }
+
+                const b = buckets.get(bucketIdx);
+                const dStr = normalizeDateStr(item.time);
+                b.recordDates.push(dStr);
+                if (dStr > b.lastRecordDate) b.lastRecordDate = dStr;
+
+                const rpmVal = item.rpm !== undefined && item.rpm !== null && item.rpm !== '' ? Number(item.rpm) : NaN;
+                const speedVal = item.speed !== undefined && item.speed !== null && item.speed !== '' ? Number(item.speed) : NaN;
+                const durVal = item.duration !== undefined && item.duration !== null && item.duration !== '' ? Number(item.duration) : NaN;
+                const weightVal = item.weight !== undefined && item.weight !== null && item.weight !== '' ? Number(item.weight) : NaN;
+
+                const hasExercise = (rpmVal > 0 || speedVal > 0 || durVal > 0);
+                if (hasExercise) {
+                    if (!isNaN(rpmVal)) { b.rpmSum += rpmVal; b.rpmCount++; }
+                    if (!isNaN(speedVal)) { b.speedSum += speedVal; b.speedCount++; }
+                    if (!isNaN(durVal)) { b.durSum += durVal; b.durCount++; }
+                }
+                if (!isNaN(weightVal) && weightVal > 0) {
+                    b.weightSum += weightVal;
+                    b.weightCount++;
+                }
+            });
+
+            return Array.from(buckets.values())
+                .sort((a, b) => a.bucketIdx - b.bucketIdx)
+                .map(b => ({
+                    isAverage: true,
+                    label: `${b.startDayNum}〜${b.endDayNum}日 (${b.startDateStr.slice(5)}〜)`,
+                    startDateStr: b.startDateStr,
+                    endDateStr: b.endDateStr,
+                    lastRecordDate: b.lastRecordDate,
+                    recordDates: b.recordDates,
+                    rpm: b.rpmCount > 0 ? Math.round(b.rpmSum / b.rpmCount) : null,
+                    rpmCount: b.rpmCount,
+                    speed: b.speedCount > 0 ? Number((b.speedSum / b.speedCount).toFixed(1)) : null,
+                    speedCount: b.speedCount,
+                    duration: b.durCount > 0 ? Number((b.durSum / b.durCount).toFixed(1)) : null,
+                    durCount: b.durCount,
+                    weight: b.weightCount > 0 ? Number((b.weightSum / b.weightCount).toFixed(1)) : null,
+                    weightCount: b.weightCount
+                }));
         }
 
         function getBirthdaysMap() { return JSON.parse(localStorage.getItem('wheelDeviceBirthdaysMap')) || {}; }
@@ -1029,7 +1132,6 @@
         }
         function getStorageKey() { return `wheelData_${getCurrentDeviceKey()}`; }
 
-        // ダッシュボードの履歴データから累計回転数・1日最高回転数・1日最高平均速度を再計算して保存
         function recalculateDeviceDerivedMetrics(deviceKey = getCurrentDeviceKey()) {
             const storageKey = `wheelData_${deviceKey}`;
             let history = JSON.parse(localStorage.getItem(storageKey)) || [];
@@ -1176,12 +1278,41 @@
                                 syncScalesVisibility(ci);
                                 ci.update('none');
                             }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                title: (items) => {
+                                    if (!items || !items.length) return '';
+                                    const meta = currentChartMeta[items[0].dataIndex];
+                                    if (meta && meta.isAverage) {
+                                        return `${meta.startDateStr} 〜 ${meta.endDateStr}`;
+                                    }
+                                    return items[0].label;
+                                },
+                                label: (ctx) => {
+                                    const val = ctx.parsed.y;
+                                    if (val === null || val === undefined) return `${ctx.dataset.label}: データなし`;
+                                    const meta = currentChartMeta[ctx.dataIndex];
+                                    if (meta && meta.isAverage) {
+                                        const counts = [meta.rpmCount, meta.speedCount, meta.durCount, meta.weightCount];
+                                        const c = counts[ctx.datasetIndex] || 0;
+                                        return `${ctx.dataset.label}: ${Number(val).toLocaleString()}（有効${c}日平均）`;
+                                    }
+                                    return `${ctx.dataset.label}: ${Number(val).toLocaleString()}`;
+                                }
+                            }
                         }
                     },
                     onClick: (event, elements) => {
                         if (elements && elements.length > 0) {
-                            const clickedDate = wheelChart.data.labels[elements[0].index];
-                            if (clickedDate) showDateDataAndAround(clickedDate);
+                            const idx = elements[0].index;
+                            const meta = currentChartMeta[idx];
+                            if (meta && meta.isAverage && meta.lastRecordDate) {
+                                showDateDataAndAround(meta.lastRecordDate);
+                            } else {
+                                const clickedDate = wheelChart.data.labels[idx];
+                                if (clickedDate) showDateDataAndAround(clickedDate);
+                            }
                         }
                     },
                     scales: { y: buildColoredAxis(0, true, true), y2: buildColoredAxis(1, true, false), y3: buildColoredAxis(2, true, false), y4: buildColoredAxis(3, false, false) }
@@ -1434,6 +1565,12 @@
             else renderRecentData(getDisplayLimit());
         });
 
+        aggregateModeSelect.addEventListener('change', () => {
+            localStorage.setItem(AGGREGATE_MODE_KEY, aggregateModeSelect.value);
+            if (isViewingSpecificDate && currentSelectedDateStr) renderDataAroundDate(currentSelectedDateStr, getDisplayLimit());
+            else renderRecentData(getDisplayLimit());
+        });
+
         function updateLatestAccumulatedAndRecordsDisplay(history, targetDateStr) {
             const currentKey = getCurrentDeviceKey();
             const metrics = recalculateDeviceDerivedMetrics(currentKey);
@@ -1488,9 +1625,68 @@
 
         function updateChartWithData(dataList, highlightDateStr = null) {
             if (!wheelChart) createCharts();
+            const aggMode = getAggregateMode();
+            const currentKey = getCurrentDeviceKey();
+            const fullHistory = JSON.parse(localStorage.getItem(`wheelData_${currentKey}`)) || [];
+            const normHighlight = highlightDateStr ? normalizeDateStr(highlightDateStr) : null;
+
             wheelChart.data.labels = [];
             wheelChart.data.datasets.forEach(ds => ds.data = []);
-            const normHighlight = highlightDateStr ? normalizeDateStr(highlightDateStr) : null;
+            currentChartMeta = [];
+
+            const dateRangeEl = document.getElementById('displayDateRange');
+
+            if (aggMode === '10d' || aggMode === '30d') {
+                const periodDays = aggMode === '10d' ? 10 : 30;
+                const averagedList = buildPeriodAverages(fullHistory, periodDays);
+                currentChartMeta = averagedList;
+
+                averagedList.forEach(b => {
+                    wheelChart.data.labels.push(b.label);
+                    wheelChart.data.datasets[0].data.push(b.rpm);
+                    wheelChart.data.datasets[1].data.push(b.speed);
+                    wheelChart.data.datasets[2].data.push(b.duration);
+                    wheelChart.data.datasets[3].data.push(b.weight);
+                });
+
+                wheelChart.data.datasets.forEach((ds, idx) => {
+                    if (ds.type === 'bar') {
+                        ds.backgroundColor = averagedList.map(b =>
+                            (normHighlight && normHighlight >= b.startDateStr && normHighlight <= b.endDateStr)
+                                ? 'rgba(255, 152, 0, 0.75)' : metricStyles[idx].bgColor
+                        );
+                        ds.borderColor = averagedList.map(b =>
+                            (normHighlight && normHighlight >= b.startDateStr && normHighlight <= b.endDateStr)
+                                ? 'rgb(230, 81, 0)' : metricStyles[idx].borderColor
+                        );
+                        ds.borderWidth = averagedList.map(b =>
+                            (normHighlight && normHighlight >= b.startDateStr && normHighlight <= b.endDateStr) ? 2 : 1
+                        );
+                    } else {
+                        ds.backgroundColor = 'transparent';
+                        ds.borderColor = metricStyles[idx].borderColor;
+                        ds.pointRadius = averagedList.map(b =>
+                            (normHighlight && normHighlight >= b.startDateStr && normHighlight <= b.endDateStr)
+                                ? 7 : (idx === 3 ? 4 : 3)
+                        );
+                        ds.pointBackgroundColor = averagedList.map(b =>
+                            (normHighlight && normHighlight >= b.startDateStr && normHighlight <= b.endDateStr)
+                                ? 'rgb(255, 152, 0)' : metricStyles[idx].borderColor
+                        );
+                    }
+                });
+
+                syncScalesVisibility(wheelChart);
+                wheelChart.update('none');
+                if (dateRangeEl) {
+                    dateRangeEl.textContent = averagedList.length > 0
+                        ? `記録開始から ${periodDays}日毎平均（全${averagedList.length}区間）`
+                        : "";
+                }
+                return;
+            }
+
+            currentChartMeta = dataList.map(item => ({ isAverage: false, dateStr: normalizeDateStr(item.time) }));
             dataList.forEach(item => {
                 wheelChart.data.labels.push(normalizeDateStr(item.time));
                 wheelChart.data.datasets[0].data.push(item.rpm || 0);
@@ -1512,7 +1708,6 @@
             });
             syncScalesVisibility(wheelChart);
             wheelChart.update('none');
-            const dateRangeEl = document.getElementById('displayDateRange');
             if (dateRangeEl) dateRangeEl.textContent = dataList.length > 0 ? `${normalizeDateStr(dataList[0].time)} ～ ${normalizeDateStr(dataList[dataList.length - 1].time)}（${dataList.length}日分）` : "";
         }
 
@@ -2023,7 +2218,6 @@
         connectBtn.addEventListener('click', async () => {
             let device = null;
             try {
-                // 前回の未切断セッションが残っていれば先に切断・初期化
                 if (globalBluetoothDevice && globalBluetoothDevice.gatt && globalBluetoothDevice.gatt.connected) {
                     try { globalBluetoothDevice.gatt.disconnect(); } catch (_) {}
                 }
@@ -2070,7 +2264,6 @@
                 }
             } catch (error) {
                 console.error(error);
-                // 失敗時にGATTリンクを確実に解放してLEDを点滅（待機）へ戻す
                 try {
                     if (device && device.gatt && device.gatt.connected) {
                         device.gatt.disconnect();
@@ -2100,7 +2293,6 @@
                 line = line.trim();
                 if (line.length === 0) continue;
 
-                // RTC同期応答の判定（CSV受信と共存）
                 if (line.startsWith('OK,RTC_SYNCED')) {
                     clearRtcAckTimer();
                     rtcState.isSyncing = false;
@@ -2129,7 +2321,6 @@
                     continue;
                 }
 
-                // 従来のCSV受信処理
                 processCSV(line, targetKey, false);
             }
         }
@@ -2160,7 +2351,6 @@
             const speedValue = parseFloat(values[2]);
             const timeValue = parseFloat(values[3]);
 
-            // 末尾4列（最高回転数記録日, 最高回転数, 最高平均速度記録日, 最高平均速度）は列構造を合わせるため読み飛ばし、値はダッシュボード側で再計算する
             if (values.length >= 14) {
                 const t4 = values.slice(-4);
                 if (isValidDateFormat(t4[0]) && !isNaN(parseFloat(t4[1])) && isValidDateFormat(t4[2]) && !isNaN(parseFloat(t4[3]))) {
@@ -2174,7 +2364,6 @@
                 if (!isNaN(sH) && sH < 24 && !isNaN(sM) && sM < 60 && !isNaN(eH) && eH < 24 && !isNaN(eM) && eM < 60) {
                     timeRangeStr = `${pad2(sH)}:${pad2(sM)} ～ ${pad2(eH)}:${pad2(eM)}`;
                     if (!isNaN(d) && d > 0) diameterVal = d;
-                    // l6[5] の累計回転数はカウンター送信値を無視し、ダッシュボード側で再計算する
                     const parsed = parseBodyCols(values.slice(4, -6));
                     hourlyArr = parsed.hArr; hourlyDurArr = parsed.dArr; if (parsed.wVal !== undefined) weightVal = parsed.wVal;
                 }
