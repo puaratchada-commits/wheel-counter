@@ -657,6 +657,14 @@
                     </select>
                 </div>
                 <div>
+                    <label for="movingAvgSelect">移動平均:</label>
+                    <select id="movingAvgSelect">
+                        <option value="0" selected>なし</option>
+                        <option value="7">7日移動平均</option>
+                        <option value="30">30日移動平均</option>
+                    </select>
+                </div>
+                <div>
                     <label for="barTargetSelect">棒グラフ対象:</label>
                     <select id="barTargetSelect">
                         <option value="2">運動時間 (分)</option>
@@ -915,6 +923,19 @@
         function getAggregateMode() {
             return aggregateModeSelect ? aggregateModeSelect.value : 'daily';
         }
+
+        // --- 移動平均（なし / 7日 / 30日） ---
+        const MOVING_AVG_KEY = 'wheelChartMovingAvgWindow';
+        const movingAvgSelect = document.getElementById('movingAvgSelect');
+        const savedMovingAvg = localStorage.getItem(MOVING_AVG_KEY);
+        if (savedMovingAvg && [...movingAvgSelect.options].some(o => o.value === savedMovingAvg)) {
+            movingAvgSelect.value = savedMovingAvg;
+        }
+        function getMovingAvgWindow() {
+            const v = parseInt(movingAvgSelect ? movingAvgSelect.value : '0', 10);
+            return (v === 7 || v === 30) ? v : 0;
+        }
+
         let currentChartMeta = [];
 
         function escapeHtml(str) {
@@ -963,10 +984,6 @@
             return `${dateObj.getFullYear()}-${pad2(dateObj.getMonth() + 1)}-${pad2(dateObj.getDate())}`;
         }
 
-        /**
-         * 記録開始日を基準に periodDays（10日 or 30日）ごとに平均値を算出する。
-         * 欠損日・未入力項目は平均値の分母に含めない。
-         */
         function buildPeriodAverages(history, periodDays) {
             if (!Array.isArray(history) || history.length === 0) return [];
             const sorted = [...history].sort((a, b) => new Date(a.time) - new Date(b.time));
@@ -1043,6 +1060,66 @@
                     weight: b.weightCount > 0 ? Number((b.weightSum / b.weightCount).toFixed(1)) : null,
                     weightCount: b.weightCount
                 }));
+        }
+
+        /**
+         * 日別履歴からカレンダー日数ベース（直近 windowDays 日間）の移動平均を算出する。
+         * 欠損日は分母に含めない。
+         */
+        function computeMovingAverageSeries(fullHistory, displayedList, windowDays) {
+            if (!windowDays || !Array.isArray(displayedList) || displayedList.length === 0) return [];
+            const msPerDay = 86400000;
+            const parsedHistory = (fullHistory || [])
+                .map(item => {
+                    const dObj = parseDateString(item.time);
+                    if (!dObj) return null;
+                    dObj.setHours(0, 0, 0, 0);
+                    return {
+                        ms: dObj.getTime(),
+                        rpm: item.rpm !== undefined && item.rpm !== null && item.rpm !== '' ? Number(item.rpm) : NaN,
+                        speed: item.speed !== undefined && item.speed !== null && item.speed !== '' ? Number(item.speed) : NaN,
+                        duration: item.duration !== undefined && item.duration !== null && item.duration !== '' ? Number(item.duration) : NaN,
+                        weight: item.weight !== undefined && item.weight !== null && item.weight !== '' ? Number(item.weight) : NaN
+                    };
+                })
+                .filter(Boolean);
+
+            const rpmMa = [], speedMa = [], durMa = [], weightMa = [];
+
+            displayedList.forEach(item => {
+                const dObj = parseDateString(item.time);
+                if (!dObj) {
+                    rpmMa.push(null); speedMa.push(null); durMa.push(null); weightMa.push(null);
+                    return;
+                }
+                dObj.setHours(0, 0, 0, 0);
+                const endMs = dObj.getTime();
+                const startMs = endMs - (windowDays - 1) * msPerDay;
+
+                let rpmSum = 0, rpmCnt = 0;
+                let spdSum = 0, spdCnt = 0;
+                let durSum = 0, durCnt = 0;
+                let wSum = 0, wCnt = 0;
+
+                for (let i = 0; i < parsedHistory.length; i++) {
+                    const r = parsedHistory[i];
+                    if (r.ms < startMs || r.ms > endMs) continue;
+                    const hasEx = (r.rpm > 0 || r.speed > 0 || r.duration > 0);
+                    if (hasEx) {
+                        if (!isNaN(r.rpm)) { rpmSum += r.rpm; rpmCnt++; }
+                        if (!isNaN(r.speed)) { spdSum += r.speed; spdCnt++; }
+                        if (!isNaN(r.duration)) { durSum += r.duration; durCnt++; }
+                    }
+                    if (!isNaN(r.weight) && r.weight > 0) { wSum += r.weight; wCnt++; }
+                }
+
+                rpmMa.push(rpmCnt > 0 ? Math.round(rpmSum / rpmCnt) : null);
+                speedMa.push(spdCnt > 0 ? Number((spdSum / spdCnt).toFixed(1)) : null);
+                durMa.push(durCnt > 0 ? Number((durSum / durCnt).toFixed(1)) : null);
+                weightMa.push(wCnt > 0 ? Number((wSum / wCnt).toFixed(1)) : null);
+            });
+
+            return [rpmMa, speedMa, durMa, weightMa];
         }
 
         function getBirthdaysMap() { return JSON.parse(localStorage.getItem('wheelDeviceBirthdaysMap')) || {}; }
@@ -1216,6 +1293,7 @@
         function syncScalesVisibility(chart) {
             if (!chart || !chart.options || !chart.options.scales) return;
             chart.data.datasets.forEach((ds, idx) => {
+                if (idx >= 4) return;
                 const axisId = ds.yAxisID;
                 if (chart.options.scales[axisId]) {
                     const isVisible = chart.isDatasetVisible(idx);
@@ -1292,10 +1370,14 @@
                                 label: (ctx) => {
                                     const val = ctx.parsed.y;
                                     if (val === null || val === undefined) return `${ctx.dataset.label}: データなし`;
+                                    const dsIdx = ctx.datasetIndex;
+                                    if (dsIdx >= 4) {
+                                        return `${ctx.dataset.label}: ${Number(val).toLocaleString()}`;
+                                    }
                                     const meta = currentChartMeta[ctx.dataIndex];
                                     if (meta && meta.isAverage) {
                                         const counts = [meta.rpmCount, meta.speedCount, meta.durCount, meta.weightCount];
-                                        const c = counts[ctx.datasetIndex] || 0;
+                                        const c = counts[dsIdx] || 0;
                                         return `${ctx.dataset.label}: ${Number(val).toLocaleString()}（有効${c}日平均）`;
                                     }
                                     return `${ctx.dataset.label}: ${Number(val).toLocaleString()}`;
@@ -1571,6 +1653,12 @@
             else renderRecentData(getDisplayLimit());
         });
 
+        movingAvgSelect.addEventListener('change', () => {
+            localStorage.setItem(MOVING_AVG_KEY, movingAvgSelect.value);
+            if (isViewingSpecificDate && currentSelectedDateStr) renderDataAroundDate(currentSelectedDateStr, getDisplayLimit());
+            else renderRecentData(getDisplayLimit());
+        });
+
         function updateLatestAccumulatedAndRecordsDisplay(history, targetDateStr) {
             const currentKey = getCurrentDeviceKey();
             const metrics = recalculateDeviceDerivedMetrics(currentKey);
@@ -1626,11 +1714,13 @@
         function updateChartWithData(dataList, highlightDateStr = null) {
             if (!wheelChart) createCharts();
             const aggMode = getAggregateMode();
+            const maWindow = getMovingAvgWindow();
             const currentKey = getCurrentDeviceKey();
             const fullHistory = JSON.parse(localStorage.getItem(`wheelData_${currentKey}`)) || [];
             const normHighlight = highlightDateStr ? normalizeDateStr(highlightDateStr) : null;
 
             wheelChart.data.labels = [];
+            wheelChart.data.datasets = wheelChart.data.datasets.slice(0, 4);
             wheelChart.data.datasets.forEach(ds => ds.data = []);
             currentChartMeta = [];
 
@@ -1706,9 +1796,34 @@
                     ds.pointBackgroundColor = dataList.map(item => normalizeDateStr(item.time) === normHighlight ? 'rgb(255, 152, 0)' : metricStyles[idx].borderColor);
                 }
             });
+
+            if (maWindow > 0 && dataList.length > 0) {
+                const maSeries = computeMovingAverageSeries(fullHistory, dataList, maWindow);
+                const maLabels = ['回転数', '平均速度', '運動時間', '体重'];
+                maSeries.forEach((series, idx) => {
+                    wheelChart.data.datasets.push({
+                        label: `${maLabels[idx]} ${maWindow}日MA`,
+                        type: 'line',
+                        data: series,
+                        borderColor: metricStyles[idx].borderColor,
+                        backgroundColor: 'transparent',
+                        borderWidth: 2,
+                        borderDash: [6, 4],
+                        yAxisID: metricStyles[idx].axisId,
+                        tension: 0.25,
+                        order: 0,
+                        hidden: datasetHiddenStates[idx],
+                        spanGaps: true,
+                        pointRadius: 0,
+                        pointHoverRadius: 4
+                    });
+                });
+            }
+
             syncScalesVisibility(wheelChart);
             wheelChart.update('none');
-            if (dateRangeEl) dateRangeEl.textContent = dataList.length > 0 ? `${normalizeDateStr(dataList[0].time)} ～ ${normalizeDateStr(dataList[dataList.length - 1].time)}（${dataList.length}日分）` : "";
+            const maText = maWindow > 0 ? ` / ${maWindow}日移動平均` : "";
+            if (dateRangeEl) dateRangeEl.textContent = dataList.length > 0 ? `${normalizeDateStr(dataList[0].time)} ～ ${normalizeDateStr(dataList[dataList.length - 1].time)}（${dataList.length}日分${maText}）` : "";
         }
 
         function updateStatsAndHourly(record) {
